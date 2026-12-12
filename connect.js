@@ -142,6 +142,21 @@ const AI = (() => {
     anthropic: { name: 'Anthropic (Claude)', use: 'Rédaction des textes et accroches promotionnelles', model: 'claude-sonnet-5-5', keyUrl: 'https://platform.claude.com/settings/keys' },
     openai: { name: 'OpenAI', use: 'Filtres IA sur les photos, et textes si Claude n’est pas configuré', model: 'gpt-image-2', keyUrl: 'https://platform.openai.com/api-keys' },
   };
+  // Tarifs publics en $ par million de jetons (décembre 2026). Les modèles inconnus prennent le tarif de leur famille.
+  const PRICES = {
+    'claude-sonnet': { in: 2, out: 10 }, 'claude-opus': { in: 4, out: 20 }, 'claude-haiku': { in: 1, out: 5 },
+    'gpt-image': { textIn: 5, imageIn: 8, textOut: 10, imageOut: 30 },
+    'gpt-4o-mini': { in: 0.15, out: 0.6 }, 'gpt': { in: 2, out: 10 }
+  };
+  const priceOf = model => { const m = String(model || ''); const k = Object.keys(PRICES).sort((a, b) => b.length - a.length).find(x => m.startsWith(x)); return PRICES[k] || PRICES[m.startsWith('claude') ? 'claude-sonnet' : 'gpt']; };
+  let onUsage = null; // branché par l'interface : (fournisseur, usage, coût en $)
+  function track(provider, use, model, u) {
+    if (!u || !onUsage) return; const pr = priceOf(model); let cost = 0;
+    if (provider === 'anthropic') cost = ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * 0.1) * pr.in / 1e6 + (u.output_tokens || 0) * pr.out / 1e6;
+    else if (pr.imageOut) { const d = u.input_tokens_details || {}, txt = d.text_tokens != null ? d.text_tokens : (u.input_tokens || 0) - (d.image_tokens || 0); cost = txt * pr.textIn / 1e6 + (d.image_tokens || 0) * pr.imageIn / 1e6 + (u.output_tokens || 0) * pr.imageOut / 1e6; }
+    else cost = (u.prompt_tokens || u.input_tokens || 0) * pr.in / 1e6 + (u.completion_tokens || u.output_tokens || 0) * pr.out / 1e6;
+    try { onUsage(provider, use, cost); } catch {}
+  }
   const conf = () => jget('odm-ai', {});
   const setConf = c => jset('odm-ai', c);
   const get = id => ({ key: '', model: PROVIDERS[id].model, ...(conf()[id] || {}) });
@@ -152,6 +167,7 @@ const AI = (() => {
     if (id === 'openai') r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + p.key } });
     else r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: anthropicHeaders(p.key), body: JSON.stringify({ model: p.model, max_tokens: 5, messages: [{ role: 'user', content: 'ok' }] }) });
     if (!r.ok) throw new Error(r.status === 401 ? 'Clé refusée' : 'Erreur ' + r.status);
+    if (id === 'anthropic') { try { track('anthropic', 'Tests de connexion', p.model, (await r.json()).usage); } catch {} }
     return true;
   }
   const anthropicHeaders = key => ({ 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' });
@@ -174,6 +190,7 @@ const AI = (() => {
       const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: 'Bearer ' + p.key }, body: fd });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+      track('openai', 'Filtres IA sur les photos', p.model, j.usage);
       return b64toBlob(j.data[0].b64_json);
     }
     throw new Error('Ce service ne retouche pas les images');
@@ -185,17 +202,19 @@ const AI = (() => {
       const p = get('anthropic');
       const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: anthropicHeaders(p.key), body: JSON.stringify({ model: p.model, max_tokens: 300, messages: [{ role: 'user', content: ask }] }) });
       const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+      track('anthropic', 'Accroches et textes', p.model, j.usage);
       return j.content.map(c => c.text || '').join('').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
     }
     if (ready('openai')) {
       const p = get('openai');
       const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + p.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: p.textModel || 'gpt-4o-mini', messages: [{ role: 'user', content: ask }] }) });
       const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+      track('openai', 'Accroches et textes', p.textModel || 'gpt-4o-mini', j.usage);
       return j.choices[0].message.content.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
     }
     throw new Error('Ajoute une clé Anthropic ou OpenAI dans Réglages › Connexions IA');
   }
-  return { PROVIDERS, STYLES, conf, setConf, get, ready, test, stylize, writeText };
+  return { PROVIDERS, STYLES, PRICES, conf, setConf, get, ready, test, stylize, writeText, set onUsage(f) { onUsage = f; } };
 })();
 
 // ---------------------------------------------------------------------

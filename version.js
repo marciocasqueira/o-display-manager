@@ -40,6 +40,7 @@ const EVENTS = [
   ['R', 'Clics : filet de sécurité quand un bouton bouge pendant le clic'], ['R', 'Écrans et playlists bien séparés : on attribue une playlist à un écran'],
   ['F', 'Écrans numérotés et nommés, renommage direct depuis le titre'],
   ['R', 'Fenêtres : la touche Entrée enregistre au lieu de fermer'],
+  ['F', 'Tableau des dépenses IA (Claude + OpenAI)'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

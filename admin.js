@@ -92,6 +92,68 @@ const Admin = (() => {
   const fillAll = root => root.querySelectorAll('.art[data-ref], .mosaic > div[data-ref]').forEach(fillArt);
   const versionTag = l => l.edits ? ' · retouché' : '';
 
+  // ---------- Dépenses IA ----------
+  const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  AI.onUsage = (p, use, cost) => {
+    if (!state) return; const d = dkey(new Date()); state.aiUsage = state.aiUsage || [];
+    let e = state.aiUsage.find(x => x.d === d && x.p === p && x.u === use);
+    if (!e) { e = { d, p, u: use, n: 0, c: 0 }; state.aiUsage.push(e); }
+    e.n++; e.c += cost;
+    flushConfig().catch(() => {});
+    if (view.type === 'settings' && view.tab === 'ai') { const box = $('#aiCosts'); if (box) box.outerHTML = costsHtml(); }
+  };
+  function money(x, big) {
+    x = x || 0; if (x >= 10) return x.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
+    const t = Math.round(x * 1000), i = Math.floor(t / 1000), r = String(t % 1000).padStart(3, '0');
+    return `${i},${r.slice(0, 2)}${r[2] !== '0' ? `<small>${r[2]}</small>` : ''} $`;
+  }
+  function delta(cur, prev) {
+    if (!prev) return '';
+    const p = Math.round((cur - prev) / prev * 100); if (!p) return ' <span class="dl0">= </span>';
+    return p > 0 ? ` <span class="dlup">▲ ${p} %</span>` : ` <span class="dldn">▼ ${-p} %</span>`;
+  }
+  function costsHtml() {
+    const U = state.aiUsage || [], now = new Date(), day = n => { const d = new Date(now); d.setDate(d.getDate() + n); return dkey(d); };
+    const sum = (p, a, b) => U.filter(x => (!p || x.p === p) && x.d >= a && x.d <= b).reduce((t, x) => t + x.c, 0);
+    const wd = (now.getDay() + 6) % 7, today = day(0), yest = day(-1);
+    const wStart = day(-wd), pwStart = day(-wd - 7), pwEnd = day(-wd - 1);
+    const y = now.getFullYear(), m = now.getMonth(), pad = n => String(n).padStart(2, '0');
+    const mStart = `${y}-${pad(m + 1)}-01`, pm = new Date(y, m - 1, 1), pmStart = dkey(pm), pmEnd = dkey(new Date(y, m, 0));
+    const yStart = `${y}-01-01`, pyStart = `${y - 1}-01-01`, pyEnd = `${y - 1}-12-31`;
+    const monthName = now.toLocaleDateString('fr-FR', { month: 'long' });
+    const P = [
+      ['Aujourd’hui', today, today, 'hier', yest, yest],
+      ['Cette semaine', wStart, today, 'semaine dernière', pwStart, pwEnd],
+      [`Ce mois-ci (${monthName})`, mStart, today, 'mois dernier', pmStart, pmEnd],
+      [`Cette année (${y})`, yStart, today, String(y - 1), pyStart, pyEnd]
+    ];
+    const kpi = (r, i) => { const cur = sum(null, r[1], r[2]), prev = sum(null, r[4], r[5]); return `<div class="kpi ${i === 0 ? 'hl' : ''}"><b>${money(cur)}</b><span>${r[0].toLowerCase()}</span><i>${r[3]} : <b>${money(prev)}</b>${delta(cur, prev)}</i></div>`; };
+    const cell = (p, r) => { const cur = sum(p, r[1], r[2]), prev = sum(p, r[4], r[5]); return `<td><b>${money(cur)}</b><small class="cmp">${r[3]} : ${money(prev)}${delta(cur, prev)}</small></td>`; };
+    // 30 derniers jours (barres empilées Claude + OpenAI)
+    const days = [...Array(30)].map((_, i) => day(i - 29)), vals = days.map(d => [sum('anthropic', d, d), sum('openai', d, d)]), max = Math.max(0.0001, ...vals.map(v => v[0] + v[1]));
+    const bars = days.map((d, i) => { const [a, o] = vals[i], lbl = new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      return `<div class="bar" title="${lbl} · Claude ${money(a).replace(/<[^>]+>/g, '')} · OpenAI ${money(o).replace(/<[^>]+>/g, '')}"><i style="height:${(o / max * 100).toFixed(1)}%;background:var(--c-oa)"></i><i style="height:${(a / max * 100).toFixed(1)}%;background:var(--c-an)"></i></div>`; }).join('');
+    // Ce mois-ci, par usage
+    const by = {}; U.filter(x => x.d >= mStart).forEach(x => { const k = x.u + '|' + x.p; by[k] = by[k] || { u: x.u, p: x.p, n: 0, c: 0 }; by[k].n += x.n; by[k].c += x.c; });
+    const rows = Object.values(by).sort((a, b) => b.c - a.c), top = Math.max(0.0001, ...rows.map(r => r.c));
+    const NAME = { anthropic: 'Claude', openai: 'OpenAI' };
+    return `<div id="aiCosts" class="costs">
+      <h2 style="font-size:17px;margin-top:14px">Dépenses IA · Claude + OpenAI</h2>
+      <div class="kpis">${P.map(kpi).join('')}</div>
+      <h3>Détail par fournisseur</h3>
+      <div class="ctab"><table><thead><tr><th>Période</th><th>Claude (Anthropic)</th><th>OpenAI</th><th>Total</th></tr></thead>
+        <tbody>${P.map(r => `<tr><th>${r[0]}</th>${cell('anthropic', r)}${cell('openai', r)}${cell(null, r).replace('<td>', '<td class="tot">')}</tr>`).join('')}</tbody></table></div>
+      <h3>30 derniers jours</h3>
+      <div class="bars">${bars}</div>
+      <div class="legend"><span><i style="background:var(--c-an)"></i>Claude</span><span><i style="background:var(--c-oa)"></i>OpenAI</span></div>
+      <h3>Ce mois-ci, par usage</h3>
+      ${rows.length ? `<div class="ctab"><table><thead><tr><th>Usage</th><th>Fournisseur</th><th>Appels</th><th>Coût</th><th style="width:34%"></th></tr></thead><tbody>
+        ${rows.map(r => `<tr><td>${esc(r.u)}</td><td>${NAME[r.p]}</td><td>${r.n}</td><td>${money(r.c)}</td><td><span class="ubar" style="width:${Math.max(2, r.c / top * 100).toFixed(1)}%;background:var(--c-${r.p === 'anthropic' ? 'an' : 'oa'})"></span></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="empty-note" style="padding:20px">Aucune dépense ce mois-ci.</div>'}
+      <div class="subt" style="margin:0">Estimation calculée à partir des jetons renvoyés par chaque service, au tarif public : Claude Sonnet 2 $ / 10 $ par million de jetons (entrée / sortie) ; GPT Image 5 $ texte et 8 $ image en entrée, 30 $ image en sortie. Seuls les appels faits depuis O Display Manager, à partir de la version 7.0.2, sont comptés. La facture réelle fait foi : <a class="link" href="https://platform.claude.com/usage" target="_blank" rel="noopener">console Anthropic</a> · <a class="link" href="https://platform.openai.com/usage" target="_blank" rel="noopener">console OpenAI</a>.</div>
+    </div>`;
+  }
+
   // ---------- Navigation ----------
   // Rubriques du menu (un clic = une page) et onglets à l'intérieur des pages
   const SETTINGS_SEC = { waiting: 'habillage' };
@@ -1173,7 +1235,8 @@ const Admin = (() => {
           ${line('Modèle', 'Laisse la valeur proposée si tu ne sais pas', `<input data-ai-model="${id}" value="${esc(g.model)}" aria-label="Modèle ${esc(p.name)}">`)}
           ${line('Vérifier la connexion', `<span data-ai-st="${id}"></span>`, `<button class="btn" data-ai-test="${id}">Tester</button>`)}
         </div>`; }).join('')}
-        <div><button class="btn primary" id="aiSave">Enregistrer les clés</button></div>`;
+        <div><button class="btn primary" id="aiSave">Enregistrer les clés</button></div>
+        ${costsHtml()}`;
     }
     // --- Sauvegarde des données
     async function backup() {

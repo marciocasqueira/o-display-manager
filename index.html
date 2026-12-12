@@ -389,7 +389,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
 .btn:active, .chip:active, .glass:active, .iconbtn:active, .themesw button:active, .tabs button:active { filter: brightness(.9); }
 .card:active .art { filter: brightness(.92); }
 
-.navbtns { position: fixed; top: 16px; left: 294px; z-index: 50; display: flex; gap: 6px; }
+.navbtns { position: absolute; top: 16px; left: 294px; z-index: 50; display: flex; gap: 6px; }
 #app[hidden] ~ .navbtns, body.screen .navbtns { display: none; }
 .navbtns button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(12px); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform .08s ease, opacity .15s; }
 .navbtns button:hover:not(:disabled) { background: var(--fill); }
@@ -402,6 +402,33 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
 .titlein:hover { border-color: var(--line); }
 .titlein:focus { outline: none; border-color: var(--blue); background: var(--card); }
 .numb { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; background: var(--fill); color: var(--sub); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 8px; }
+
+/* Dépenses IA */
+.costs { --c-an: #D97757; --c-oa: #10A37F; display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.costs h3 { margin: 10px 0 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sub); }
+.costs small { font-size: .78em; opacity: .75; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi { background: var(--card); border-radius: 18px; padding: 18px 20px; box-shadow: var(--shadow-s, 0 1px 3px rgba(0,0,0,.08)); display: flex; flex-direction: column; gap: 2px; }
+.kpi > b { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+.kpi > span { color: var(--sub); font-size: 14px; }
+.kpi > i { font-style: normal; font-size: 12.5px; color: var(--sub); border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+.kpi.hl { background: linear-gradient(135deg, #2C6E7A, #1E4D5A); color: #fff; }
+.kpi.hl > span, .kpi.hl > i { color: rgba(255,255,255,.85); border-color: rgba(255,255,255,.25); }
+.dlup, .dldn { white-space: nowrap; } .dlup { color: #D93A2B; } .dldn { color: #1E9E57; } .kpi.hl .dlup { color: #FFB4A8; } .kpi.hl .dldn { color: #9FF0C0; }
+.ctab { background: var(--card); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow-s, 0 1px 3px rgba(0,0,0,.08)); }
+.ctab table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ctab th, .ctab td { text-align: left; padding: 11px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+.ctab thead th { border-top: 0; font-weight: 600; color: var(--sub); font-size: 13px; }
+.ctab tbody th { font-weight: 600; color: var(--sub); }
+.ctab td > b { display: block; font-size: 15px; }
+.ctab td > small.cmp { display: block; font-size: 12px; opacity: 1; color: var(--sub); margin-top: 2px; }
+.ctab td.tot { background: color-mix(in srgb, var(--blue) 7%, transparent); }
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 70px; padding: 0 2px; border-bottom: 1px solid var(--line); }
+.bars .bar { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; min-width: 0; border-radius: 3px 3px 0 0; overflow: hidden; }
+.bars .bar i { display: block; width: 100%; }
+.bars .bar:hover { filter: brightness(1.15); }
+.ubar { display: inline-block; height: 7px; border-radius: 4px; vertical-align: middle; }
+@media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
