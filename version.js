@@ -43,6 +43,7 @@ const EVENTS = [
   ['F', 'Tableau des dépenses IA (Claude + OpenAI)'],
   ['F', 'Animer une photo en vidéo avec Google (Gemini)'],
   ['R', 'Paramètres : sous-rubriques dans le menu de gauche ; IA : dépenses en haut, clés par onglet'],
+  ['R', 'Import : fichiers WebM toujours proposés dans la fenêtre de choix'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
