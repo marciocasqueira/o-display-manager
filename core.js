@@ -378,26 +378,31 @@ const Cache = {
         if (!need.has(name) && !name.startsWith('.')) { try { await cache.removeEntry(name); } catch {} present.delete(name); }
       }
       let files = 0, bytes = 0;
+      // 1) ce qui manque ou a changé  2) copie, avec progression globale (fichier i / n, octets)
+      const todo = [];
       for (const name of need) {
         let src; try { src = await libFile(name); } catch { continue; }
         let ok = false;
         if (present.has(name)) { try { ok = (await present.get(name).getFile()).size === src.size; } catch {} }
-        if (!ok) {
-          this.status.copying = name; this.status.pct = 0; this.emit();
-          const tmp = name + '.part';
-          try {
-            const w = await (await cache.getFileHandle(tmp, { create: true })).createWritable();
-            const r = src.stream().getReader(); let done = 0;
-            for (;;) { const { value, done: end } = await r.read(); if (end) break; await w.write(value); done += value.length; const p = Math.round(done / src.size * 100); if (p !== this.status.pct) { this.status.pct = p; this.emit(); } }
-            await w.close();
-            try { await cache.removeEntry(name); } catch {}
-            await (await cache.getFileHandle(tmp)).move(name);
-            ok = true;
-          } catch (e) { try { await cache.removeEntry(tmp); } catch {} this.status.error = 'Copie impossible : ' + name; }
-        }
-        if (ok) { files++; bytes += src.size; }
+        if (ok) { files++; bytes += src.size; } else todo.push({ name, src });
       }
-      Object.assign(this.status, { files, bytes, copying: '', pct: 0 });
+      const total = todo.reduce((s, t) => s + t.src.size, 0); let base = 0;
+      for (const [i, { name, src }] of todo.entries()) {
+        Object.assign(this.status, { copying: name, pct: 0, i: i + 1, n: todo.length, total, done: base, error: '' }); this.emit();
+        const tmp = name + '.part';
+        try {
+          const w = await (await cache.getFileHandle(tmp, { create: true })).createWritable();
+          const r = src.stream().getReader(); let done = 0, last = 0;
+          for (;;) { const { value, done: end } = await r.read(); if (end) break; await w.write(value); done += value.length; const p = Math.round(done / (src.size || 1) * 100); if (p !== this.status.pct || Date.now() - last > 400) { last = Date.now(); this.status.pct = p; this.status.done = base + done; this.emit(); } }
+          await w.close();
+          try { await cache.removeEntry(name); } catch {}
+          await (await cache.getFileHandle(tmp)).move(name);
+          files++; bytes += src.size;
+        } catch (e) { try { await cache.removeEntry(tmp); } catch {} this.status.error = 'Copie impossible : ' + name; }
+        base += src.size;
+      }
+      this.status.copied = todo.length; this.status.at = Date.now();
+      Object.assign(this.status, { files, bytes, copying: '', pct: 0, i: 0, n: 0, total: 0, done: 0 });
       this.emit();
     });
   },

@@ -1028,7 +1028,7 @@ const Admin = (() => {
   }
   $('#pickList').addEventListener('click', e => {
     const b = e.target.closest('[data-add]'); if (!b) return;
-    const l = libItem(b.dataset.add); curPl().items.push(cleanEntry({ ref: l.id }, {}, l.type));
+    const l = libItem(b.dataset.add); curPl().items.push(cleanEntry({ ref: l.id }, {}, l.type)); watchCopy(l, curPl());
     save('Ajouté à « ' + curPl().name + ' »').then(renderPicker);
   });
 
@@ -1183,7 +1183,7 @@ const Admin = (() => {
     const b = e.target.closest('[data-lp]'); if (!b || !libEditing) return;
     const p = playlistById(b.dataset.lp), l = libEditing;
     if (p.items.some(i => i.ref === l.id)) { p.items = p.items.filter(i => i.ref !== l.id); save('Retiré de « ' + p.name + ' »'); }
-    else { p.items.push(cleanEntry({ ref: l.id }, {}, l.type)); save('Ajouté à « ' + p.name + ' »'); }
+    else { p.items.push(cleanEntry({ ref: l.id }, {}, l.type)); watchCopy(l, p); save('Ajouté à « ' + p.name + ' »'); }
     renderLibPlaylists();
   });
   $('#libDlg').addEventListener('close', () => {
@@ -1969,7 +1969,40 @@ const Admin = (() => {
     const el = $('#cacheStatus'); if (!el) return;
     el.textContent = !cache ? 'Non activée · les écrans lisent directement la bibliothèque' : st.copying ? `« ${cache.name} » · copie en cours : ${st.copying} (${st.pct} %)` : st.error ? `« ${cache.name} » · ${st.error}` : `« ${cache.name} » · ${st.files} fichier${st.files > 1 ? 's' : ''} · ${fmtSize(st.bytes || 0)}`;
   }
-  window.onCacheStatus = st => showCache(st);
+  window.onCacheStatus = st => { showCache(st); copyPanel(st); };
+  // ---- Fenêtre de progression : copie locale des médias ajoutés à une playlist
+  let copyWatch = null, copyHide = null, copyShown = false;
+  const mo = n => n >= 1e9 ? (n / 1e9).toFixed(2).replace('.', ',') + ' Go' : Math.max(0.1, n / 1e6).toFixed(1).replace('.', ',') + ' Mo';
+  function copyBox(html, cls, ms) {
+    let el = $('#copyBox'); if (!el) { el = document.createElement('div'); el.id = 'copyBox'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); if (el.showPopover) el.popover = 'manual'; document.body.appendChild(el); }
+    el.className = 'copybox ' + (cls || ''); el.innerHTML = html; el.hidden = false; clearTimeout(copyHide);
+    // Au premier plan, même au-dessus d'une fenêtre ouverte (sélection des médias…)
+    if (el.showPopover) { try { if (el.matches(':popover-open')) el.hidePopover(); el.showPopover(); } catch {} }
+    if (ms) copyHide = setTimeout(() => { if (el.hidePopover) { try { el.hidePopover(); } catch {} } el.hidden = true; copyShown = false; }, ms);
+  }
+  function copyPanel(st) {
+    if (st.copying) {
+      copyShown = true; const pct = st.total ? Math.round(st.done / st.total * 100) : st.pct;
+      copyBox(`<b>Copie locale sur ce PC</b><span class="cb-f">${esc(st.copying)}</span>
+        <div class="cb-bar"><i style="width:${pct}%"></i></div><span class="cb-s">${st.n > 1 ? `Fichier ${st.i} / ${st.n} · ` : ''}${mo(st.done || 0)} / ${mo(st.total || 0)} · ${pct} %</span>`, 'busy');
+      return;
+    }
+    if (st.error && (copyShown || copyWatch)) { copyBox(`<b>⚠ ${esc(st.error)}</b><span class="cb-s">Vérifie le dossier de copie locale dans Playlists.</span>`, 'err', 8000); copyWatch = null; return; }
+    if (copyShown && st.copied) { copyBox(`<b>✓ Copie locale terminée</b><span class="cb-s">${st.copied} fichier${st.copied > 1 ? 's' : ''} copié${st.copied > 1 ? 's' : ''} sur ce PC · les écrans liront la copie locale</span>`, 'ok', 4000); copyWatch = null; return; }
+    if (copyWatch && st.at && st.at >= copyWatch.at) {
+      const w = copyWatch; copyWatch = null;
+      if (Cache.needed().has(w.file)) copyBox(`<b>✓ Déjà présent sur ce PC</b><span class="cb-s">${esc(w.name)} est déjà dans la copie locale.</span>`, 'ok', 3500);
+      else copyBox(`<b>Pas de copie locale pour l’instant</b><span class="cb-s">La playlist « ${esc(w.pl)} » n’est attribuée à aucun écran : le fichier sera copié dès qu’elle le sera.</span>`, '', 6000);
+    }
+  }
+  // Appelé quand un média est ajouté à une playlist
+  function watchCopy(l, p) {
+    if (!l || !l.file) return;
+    if (!cache) { copyBox(`<b>Ajouté à « ${esc(p.name)} »</b><span class="cb-s">La copie locale n’est pas activée : les écrans liront le fichier directement dans la bibliothèque.</span><button class="link" id="cbGo">Activer la copie locale ›</button>`, '', 7000); return; }
+    copyWatch = { file: l.file, name: l.name, pl: p.name, at: Date.now() };
+    copyBox(`<b>Copie locale sur ce PC</b><span class="cb-f">${esc(l.name)}</span><div class="cb-bar"><i style="width:0%"></i></div><span class="cb-s">Préparation…</span>`, 'busy');
+  }
+  document.addEventListener('click', e => { if (e.target.id === 'cbGo') { const cb = $('#copyBox'); cb.hidden = true; try { cb.hidePopover(); } catch {} go({ type: 'playlists' }); setTimeout(() => { const c = $('#plsCache'); if (c) c.scrollIntoView({ behavior: 'smooth' }); }, 80); } });
   let deferred = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
 
@@ -2013,7 +2046,7 @@ const Admin = (() => {
     const m = e.data || {};
     if ($('#app').hidden) return;
     if (m.type === 'live') { setLive(m.info, m.blob); if (Date.now() - lastLive > 900) { lastLive = Date.now(); refreshLive(); } }
-    else if (m.type === 'cache') { Cache.status = m.status; showCache(m.status); }
+    else if (m.type === 'cache') { Cache.status = m.status; showCache(m.status); copyPanel(m.status); }
     else if (m.type === 'state' && state && m.state.rev > state.rev) { state = normalize(m.state); if (view.type !== 'effects') render(); }
   });
 

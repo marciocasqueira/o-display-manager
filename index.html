@@ -509,6 +509,16 @@ button.ver { font-size: 11.5px; color: var(--faint); }
 .hero2 .stats .live b { color: var(--green); }
 @media (max-width: 1100px) { .navbtns { left: 24px; } }
 
+/* Progression de la copie locale */
+.copybox { position: fixed; right: 20px; bottom: 20px; z-index: 300; width: 340px; max-width: calc(100vw - 40px); background: var(--card); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--gold, var(--blue)); border-radius: 14px; padding: 14px 16px; box-shadow: 0 12px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.copybox[popover] { inset: auto 20px 20px auto; margin: 0; overflow: visible; }
+.copybox.ok { border-left-color: var(--green); } .copybox.err { border-left-color: var(--red); }
+.copybox .cb-f { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.copybox .cb-s { color: var(--sub); font-size: 12px; }
+.cb-bar { height: 8px; border-radius: 99px; background: var(--fill); overflow: hidden; }
+.cb-bar i { display: block; height: 100%; background: var(--gold, var(--blue)); border-radius: 99px; transition: width .25s; }
+.copybox.busy .cb-bar i { background-image: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); background-size: 200% 100%; animation: cbshine 1.2s linear infinite; background-color: var(--gold, var(--blue)); }
+@keyframes cbshine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 /* Filigranes */
 .ovtop { display: grid; grid-template-columns: minmax(0, 760px) minmax(240px, 1fr); gap: 18px; align-items: start; }
 .ovprev { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; }
