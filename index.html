@@ -246,6 +246,34 @@
   .themesw { box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 16px rgba(0,0,0,.06); }
   dialog { box-shadow: 0 30px 80px rgba(0,0,0,.35), 0 0 0 1px var(--line); }
 
+  /* ---------- Planification ---------- */
+  .plan { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05); }
+  :root[data-theme=dark] .plan { background: var(--fill); }
+  .plan .ph { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .plan .ph b { font-size: 18px; letter-spacing: -.3px; }
+  .nowpill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: color-mix(in srgb, var(--pc, var(--blue)) 14%, transparent); color: var(--ink); }
+  .nowpill i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc, var(--blue)); }
+  .slot { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+  .slot .sw { width: 12px; height: 34px; border-radius: 4px; flex: none; }
+  .slot .tx { flex: 1; min-width: 0; }
+  .slot .tx b { display: block; font-size: 14px; }
+  .slot .tx small { color: var(--sub); font-size: 12.5px; }
+  .slot.on { border-color: var(--pc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc) 25%, transparent); }
+  .iconbtn { width: 32px; height: 32px; border-radius: 8px; border: 0; background: var(--fill); cursor: pointer; color: var(--sub); }
+  .iconbtn:disabled { opacity: .35; cursor: default; }
+  .week { display: grid; grid-template-columns: 44px minmax(0, 1fr); row-gap: 5px; column-gap: 10px; font-size: 12px; color: var(--sub); }
+  .week .hrs { position: relative; height: 16px; }
+  .week .hrs span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .week .row { position: relative; height: 26px; border-radius: 7px; overflow: hidden; background: var(--fill); }
+  .week .row.today { box-shadow: inset 0 0 0 1.5px var(--blue); }
+  .week .blk { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 6px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .week .def { position: absolute; inset: 0; opacity: .22; }
+  .week .nowline { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--red); border-radius: 1px; }
+  .week .dl { display: flex; align-items: center; font-weight: 600; color: var(--ink); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--sub); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; }
+
   /* ---------- Feuilles (dialogues) ---------- */
   dialog { border: 0; border-radius: 18px; padding: 0; width: min(620px, 94vw); max-height: 90vh; background: var(--sheet); color: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.3); }
   dialog::backdrop { background: rgba(0,0,0,.35); backdrop-filter: blur(4px); }
@@ -368,7 +396,7 @@
       </section>
       <section class="cat" data-cat="playlists" style="--cc:#AF52DE">
         <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M17 14v6l4-3z"/></svg></span><span class="clabel">Playlists</span><span class="ccount" data-ccount="playlists"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-        <div class="catbody"><div class="catwrap"><button class="nav" data-view="playlists"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M17 14v6l4-3z"/></svg>Mes playlists</button></div></div>
+        <div class="catbody"><div class="catwrap"><button class="nav" data-view="playlists"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M17 14v6l4-3z"/></svg>Mes playlists</button><button class="nav" data-view="planning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17.5h7"/></svg>Planification</button></div></div>
       </section>
       <section class="cat" data-cat="habillage" style="--cc:#FF2D55">
         <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-9.8z"/></svg></span><span class="clabel">Habillage</span><span class="ccount" data-ccount="habillage"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
@@ -416,6 +444,12 @@
         <div id="plsCache"></div>
       </section>
 
+      <!-- Planification -->
+      <section class="view" id="v-planning" hidden>
+        <div class="head"><div><h1>Planification</h1><div class="subt">Quelle playlist passe sur quel écran, et quand. Le premier créneau actif l’emporte ; en dehors des créneaux, l’écran diffuse sa playlist par défaut.</div></div></div>
+        <div id="planList" style="display:flex;flex-direction:column;gap:26px"></div>
+      </section>
+
       <!-- Une playlist -->
       <section class="view" id="v-playlist" hidden>
         <div class="head">
@@ -423,6 +457,7 @@
           <div class="row"><button class="btn" id="plBack">‹ Mes playlists</button><button class="btn" id="plOptions">Options</button><button class="btn primary" id="plAdd">Ajouter des médias</button></div>
         </div>
         <div class="chips" id="plScreens"></div>
+        <div class="subt" id="plHint" style="margin:-8px 0 0"></div>
         <div class="cards" id="items"></div>
       </section>
 
@@ -554,6 +589,32 @@
         <p class="subt" style="margin:0">Pour voir la liste des écrans branchés, clique sur « Détecter » dans Réglages.</p>
       </div>
       <div class="sh-f"><button type="button" class="btn danger" id="scDelete" style="margin-right:auto">Supprimer l’écran</button><button class="btn" value="cancel">Annuler</button><button class="btn primary" value="save">Enregistrer</button></div>
+    </form>
+  </dialog>
+
+  <!-- Un créneau de planification -->
+  <dialog id="slotDlg">
+    <form method="dialog" id="slotForm">
+      <div class="sh-h"><b id="slotTitle">Nouveau créneau</b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
+      <div class="sh-b">
+        <label class="field">Playlist à diffuser<select id="slPl"></select></label>
+        <div class="field">Raccourcis
+          <div class="chips" id="slPresets">
+            <button type="button" class="chip" data-sp="weekend">Week-end</button><button type="button" class="chip" data-sp="week">Semaine</button>
+            <button type="button" class="chip" data-sp="sat">Samedi</button><button type="button" class="chip" data-sp="sun">Dimanche</button>
+            <button type="button" class="chip" data-sp="morning">Matin (7 h – 11 h)</button><button type="button" class="chip" data-sp="lunch">Midi (11 h – 14 h)</button>
+            <button type="button" class="chip" data-sp="afternoon">Après-midi (14 h – 18 h)</button><button type="button" class="chip" data-sp="evening">Soir (18 h – 22 h)</button><button type="button" class="chip" data-sp="allday">Toute la journée</button>
+          </div></div>
+        <div class="field">Jours <span style="font-weight:400">(aucun = tous les jours)</span><div class="days" id="slDays"></div></div>
+        <div class="grid2">
+          <label class="field">De<input type="time" id="slFrom"></label>
+          <label class="field">À<input type="time" id="slTo"></label>
+          <label class="field">À partir du (facultatif)<input type="date" id="slStart"></label>
+          <label class="field">Jusqu’au (facultatif)<input type="date" id="slEnd"></label>
+        </div>
+        <div class="subt" id="slSummary" style="margin:0"></div>
+      </div>
+      <div class="sh-f"><button type="button" class="btn danger" id="slDelete" style="margin-right:auto">Supprimer le créneau</button><button class="btn" value="cancel">Annuler</button><button class="btn primary" value="save">Enregistrer</button></div>
     </form>
   </dialog>
 

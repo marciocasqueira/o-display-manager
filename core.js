@@ -221,7 +221,8 @@ function normalize(s) {
   if (!playlists.length) playlists = [{ id: 'pl-1', name: 'Ma première playlist', items: [] }];
   if (!screens.length) screens = [{ id: 'ecran-1', name: 'Écran 1', playlistId: playlists[0].id }];
   const pIds = new Set(playlists.map(p => p.id));
-  screens = screens.map(sc => ({ id: sc.id, name: String(sc.name || 'Écran').slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null }));
+  screens = screens.map(sc => ({ id: sc.id, name: String(sc.name || 'Écran').slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null,
+    slots: (Array.isArray(sc.slots) ? sc.slots : []).filter(sl => sl && pIds.has(sl.playlistId)).map(sl => ({ id: sl.id || uid(), playlistId: sl.playlistId, ...cleanSchedule(sl) })) }));
   const hiddenFiles = Array.isArray(s.hiddenFiles) ? [...new Set(s.hiddenFiles.filter(f => typeof f === 'string'))] : [];
   return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens, hiddenFiles };
 }
@@ -265,6 +266,9 @@ const libItem = id => state.library.find(x => x.id === id);
 const resolveEntry = e => { const l = libItem(e.ref); return l ? { ...l, ...e, id: e.uid, name: l.name, edits: l.edits || null } : null; };
 const playlistById = id => state.playlists.find(p => p.id === id);
 const playlistOf = sc => (sc && playlistById(sc.playlistId)) || null;
+// Planification : le premier créneau actif l'emporte, sinon la playlist par défaut de l'écran
+function activeSlot(sc, now = new Date()) { return sc && (sc.slots || []).find(sl => ODSchedule.isActive({ enabled: true, schedule: sl }, now)) || null; }
+function activePlaylist(sc, now = new Date()) { const sl = activeSlot(sc, now); return (sl && playlistById(sl.playlistId)) || playlistOf(sc); }
 
 // ---------- Copie locale automatique ----------
 const Cache = {
@@ -272,7 +276,7 @@ const Cache = {
   needed() {
     const s = new Set();
     let scope = 'screens'; try { scope = localStorage.getItem('odm-cache-scope') || 'screens'; } catch {}
-    const pls = scope === 'all' ? state.playlists : state.screens.map(playlistOf).filter(Boolean);
+    const pls = scope === 'all' ? state.playlists : [...new Set(state.screens.flatMap(sc => [sc.playlistId, ...(sc.slots || []).map(sl => sl.playlistId)]))].map(playlistById).filter(Boolean);
     pls.forEach(p => p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }));
     const w = state.settings.watermark.file; if (w) s.add(w);
     const fi = state.settings.fallback.image; if (fi) s.add(fi);

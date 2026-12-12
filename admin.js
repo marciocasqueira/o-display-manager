@@ -53,7 +53,7 @@ const Admin = (() => {
   const versionTag = l => l.edits ? ' · retouché' : '';
 
   // ---------- Navigation ----------
-  const CAT_OF = { live: 'diffusion', screen: 'ecrans', library: 'bibliotheque', effects: 'bibliotheque', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage', settings: 'parametres' };
+  const CAT_OF = { live: 'diffusion', screen: 'ecrans', library: 'bibliotheque', effects: 'bibliotheque', playlists: 'playlists', playlist: 'playlists', planning: 'playlists', watermark: 'habillage', settings: 'parametres' };
   const CAT_NAME = { diffusion: 'Diffusion', ecrans: 'Écrans', bibliotheque: 'Bibliothèque', playlists: 'Playlists', habillage: 'Habillage', parametres: 'Paramètres' };
   const TAB_NAME = { media: 'Emplacement des médias', display: 'Affichage', ms: 'Connexion Microsoft', ai: 'Connexions IA', backup: 'Sauvegarde des données' };
   // Accordéon : ouvrir une catégorie referme les autres
@@ -170,8 +170,9 @@ const Admin = (() => {
     $('#scSub').textContent = [d ? displayName(d) : key ? key.split('@')[0] : 'Écran principal', cache ? (Cache.status.copying ? 'copie locale en cours' : 'copie locale à jour') : null].filter(Boolean).join(' · ');
     $('#scHero').innerHTML = heroHtml(sc, false);
     $('#scPlaylists').innerHTML = state.playlists.map(p => `<button class="chip ${sc.playlistId === p.id ? 'on' : ''}" data-pick-pl="${esc(p.id)}">${sc.playlistId === p.id ? '✓ ' : ''}${esc(p.name)}</button>`).join('') + '<button class="chip" id="scNewPl">＋ Nouvelle playlist</button>';
-    const p = playlistOf(sc);
+    const p = activePlaylist(sc), nsl = (sc.slots || []).length, asl = activeSlot(sc);
     $('#scEditPl').hidden = !p;
+    $('#scPlaylists').insertAdjacentHTML('beforeend', `<span class="subt" style="margin:0 0 0 6px;align-self:center">${nsl ? `Playlist par défaut · ${nsl} créneau${nsl > 1 ? 'x' : ''} programmé${nsl > 1 ? 's' : ''}${asl ? ' (en cours : « ' + esc(p.name) + ' »)' : ''} · ` : ''}<button class="link" id="scGoPlan">Planifier ›</button></span>`);
     const l = liveOf(sc.id), playing = l && l.info.item && l.info.item.id;
     $('#scPreview').innerHTML = !p ? '<div class="empty-note" style="grid-column:1/-1">Choisis la playlist que cet écran doit diffuser.</div>'
       : p.items.length ? p.items.map((e, i) => { const li = libItem(e.ref); if (!li) return ''; const wait = e.enabled && !ODSchedule.isActive(e);
@@ -185,7 +186,8 @@ const Admin = (() => {
     const sc = curScreen(); sc.playlistId = b.dataset.pickPl; save('« ' + playlistById(sc.playlistId).name + ' » sur ' + sc.name);
   });
   $('#scPreview').addEventListener('click', e => { const c = e.target.closest('[data-goto-pl]'); if (c) go({ type: 'playlist', id: c.dataset.gotoPl }); });
-  $('#scEditPl').onclick = () => { const p = playlistOf(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
+  $('#scPlaylists').addEventListener('click', e => { if (e.target.id === 'scGoPlan') go({ type: 'planning' }); });
+  $('#scEditPl').onclick = () => { const p = activePlaylist(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
   $('#scOpen').onclick = () => openScreen(curScreen().id);
   $('#scOptions').onclick = () => {
     const sc = curScreen(); $('#scName').value = sc.name;
@@ -207,6 +209,90 @@ const Admin = (() => {
     $('#scDlg').close('cancel'); state.screens = state.screens.filter(s => s.id !== sc.id);
     view = { ...view, type: 'live', id: null }; save('Écran supprimé').then(() => go({}));
   };
+
+  // ---------- Planification des playlists ----------
+  const PL_COLORS = ['#0A84FF', '#FF9500', '#AF52DE', '#34C759', '#FF2D55', '#5AC8FA', '#FFCC00', '#FF3B30', '#30B0C7', '#A2845E', '#5856D6', '#64D2FF'];
+  const plColor = id => PL_COLORS[Math.max(0, state.playlists.findIndex(p => p.id === id)) % PL_COLORS.length];
+  const toMin = t => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + m; };
+  let slotEdit = null; // { screenId, slot }
+  function weekHtml(sc) {
+    const days = [1, 2, 3, 4, 5, 6, 0], today = new Date().getDay(), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const pct = m => (m / 1440 * 100).toFixed(3) + '%';
+    const hrs = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${(h / 24 * 100).toFixed(2)}%">${h}h</span>`).join('');
+    const def = playlistOf(sc);
+    const rows = days.map(d => {
+      // Les créneaux de plus faible priorité d'abord, ceux qui l'emportent dessinés par-dessus
+      const blocks = (sc.slots || []).slice().reverse().filter(sl => !sl.days.length || sl.days.includes(d) || (toMin(sl.startTime) > toMin(sl.endTime || '24:00') && sl.days.includes((d + 6) % 7))).map(sl => {
+        const p = playlistById(sl.playlistId); if (!p) return '';
+        const a = sl.startTime ? toMin(sl.startTime) : 0, b = sl.endTime ? toMin(sl.endTime) : 1440, col = plColor(p.id);
+        const seg = (x, y) => y > x ? `<div class="blk" style="left:${pct(x)};width:${pct(y - x)};background:${col}" title="${esc(p.name + ' · ' + ODSchedule.describe({ schedule: sl }))}">${esc(p.name)}</div>` : '';
+        const onDay = !sl.days.length || sl.days.includes(d), prevDay = !sl.days.length || sl.days.includes((d + 6) % 7);
+        if (a <= b) return onDay ? seg(a, b) : '';
+        return (prevDay ? seg(0, b) : '') + (onDay ? seg(a, 1440) : '');
+      }).join('');
+      return `<div class="dl">${ODSchedule.DAYS[d]}</div><div class="row ${d === today ? 'today' : ''}">${def ? `<div class="def" style="background:${plColor(def.id)}"></div>` : ''}${blocks}${d === today ? `<div class="nowline" style="left:${pct(nowMin)}"></div>` : ''}</div>`;
+    }).join('');
+    return `<div class="week"><div></div><div class="hrs">${hrs}</div>${rows}</div>`;
+  }
+  function renderPlanning() {
+    $('#planList').innerHTML = state.screens.map(sc => {
+      const act = activePlaylist(sc), sl = activeSlot(sc), def = playlistOf(sc);
+      const used = [...new Set([sc.playlistId, ...(sc.slots || []).map(x => x.playlistId)].filter(Boolean))].map(playlistById).filter(Boolean);
+      return `<section class="plan" data-sc="${esc(sc.id)}">
+        <div class="ph"><b>${esc(sc.name)}</b>
+          <span class="nowpill" style="--pc:${act ? plColor(act.id) : '#8E8E93'}"><i></i>Maintenant : ${act ? esc(act.name) : 'aucune playlist'}${sl ? ' · créneau programmé' : def ? ' · par défaut' : ''}</span>
+          <span style="flex:1"></span><button class="btn primary" data-add-slot="${esc(sc.id)}">＋ Ajouter un créneau</button></div>
+        <div class="group"><div class="line"><div class="lbl">Playlist par défaut<small>Diffusée en dehors des créneaux programmés</small></div>
+          <select data-def="${esc(sc.id)}" aria-label="Playlist par défaut de ${esc(sc.name)}"><option value="">— Aucune (écran d’attente) —</option>${state.playlists.map(p => `<option value="${esc(p.id)}" ${sc.playlistId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div></div>
+        ${(sc.slots || []).length ? `<div style="display:flex;flex-direction:column;gap:8px">${sc.slots.map((x, i) => { const p = playlistById(x.playlistId); return `<div class="slot ${sl && sl.id === x.id ? 'on' : ''}" style="--pc:${plColor(x.playlistId)}"><span class="sw" style="background:${plColor(x.playlistId)}"></span>
+            <div class="tx"><b>${esc(p ? p.name : '?')}</b><small>${esc(ODSchedule.describe({ schedule: x }))}${sl && sl.id === x.id ? ' · en cours' : ''}</small></div>
+            <button class="iconbtn" data-slot-up="${esc(sc.id)}:${i}" ${i === 0 ? 'disabled' : ''} aria-label="Priorité plus haute" title="Priorité plus haute">▲</button><button class="iconbtn" data-slot-down="${esc(sc.id)}:${i}" ${i === sc.slots.length - 1 ? 'disabled' : ''} aria-label="Priorité plus basse" title="Priorité plus basse">▼</button>
+            <button class="btn" data-slot-edit="${esc(sc.id)}:${esc(x.id)}">Modifier</button></div>`; }).join('')}</div>
+            <div class="subt" style="margin:-4px 0 0">Si deux créneaux se chevauchent, celui du haut l’emporte.</div>`
+          : `<div class="empty-note" style="padding:22px">Aucun créneau : ${def ? 'la playlist « ' + esc(def.name) + ' » passe tout le temps.' : 'choisis une playlist par défaut ou ajoute un créneau.'}</div>`}
+        ${weekHtml(sc)}
+        <div class="legend">${used.map(p => `<span><i style="background:${plColor(p.id)}"></i>${esc(p.name)}${p.id === sc.playlistId ? ' (par défaut, en pâle)' : ''}</span>`).join('')}<span><i style="background:var(--red);width:3px"></i>Maintenant</span></div>
+      </section>`;
+    }).join('');
+  }
+  $('#planList').addEventListener('change', e => { const d = e.target.dataset.def; if (d === undefined) return; screenById(d).playlistId = e.target.value || null; save('Playlist par défaut enregistrée'); });
+  $('#planList').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.addSlot) return openSlot(t.dataset.addSlot, null);
+    if (t.dataset.slotEdit) { const [sid, id] = t.dataset.slotEdit.split(':'); return openSlot(sid, screenById(sid).slots.find(x => x.id === id)); }
+    const mv = t.dataset.slotUp || t.dataset.slotDown; if (mv) { const [sid, i] = mv.split(':'), sc = screenById(sid), a = +i, b = t.dataset.slotUp ? a - 1 : a + 1; [sc.slots[a], sc.slots[b]] = [sc.slots[b], sc.slots[a]]; save('Priorité modifiée'); }
+  });
+  $('#slDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" value="${d}">${ODSchedule.DAYS[d]}</label>`).join('');
+  const slForm = () => ({ playlistId: $('#slPl').value, startTime: $('#slFrom').value, endTime: $('#slTo').value, startDate: $('#slStart').value, endDate: $('#slEnd').value, days: [...$('#slDays').querySelectorAll('input:checked')].map(i => +i.value) });
+  function slSet(x) { $('#slFrom').value = x.startTime || ''; $('#slTo').value = x.endTime || ''; $('#slStart').value = x.startDate || ''; $('#slEnd').value = x.endDate || ''; $('#slDays').querySelectorAll('input').forEach(i => { i.checked = (x.days || []).includes(+i.value); }); slSum(); }
+  function slSum() { const f = slForm(), p = playlistById(f.playlistId); $('#slSummary').textContent = (p ? '« ' + p.name + ' » · ' : '') + ODSchedule.describe({ schedule: f }).toLowerCase(); }
+  $('#slotForm').addEventListener('input', slSum); $('#slotForm').addEventListener('change', slSum);
+  $('#slPresets').addEventListener('click', e => {
+    const b = e.target.closest('[data-sp]'); if (!b) return; const f = slForm();
+    ({ weekend: () => { f.days = [6, 0]; }, week: () => { f.days = [1, 2, 3, 4, 5]; }, sat: () => { f.days = [6]; }, sun: () => { f.days = [0]; },
+      morning: () => { f.startTime = '07:00'; f.endTime = '11:00'; }, lunch: () => { f.startTime = '11:00'; f.endTime = '14:00'; },
+      afternoon: () => { f.startTime = '14:00'; f.endTime = '18:00'; }, evening: () => { f.startTime = '18:00'; f.endTime = '22:00'; }, allday: () => { f.startTime = ''; f.endTime = ''; } })[b.dataset.sp]();
+    slSet(f);
+  });
+  function openSlot(sid, slot) {
+    if (!state.playlists.length) return toast('Crée d’abord une playlist');
+    slotEdit = { sid, id: slot ? slot.id : null };
+    $('#slotTitle').textContent = (slot ? 'Modifier le créneau · ' : 'Nouveau créneau · ') + screenById(sid).name;
+    $('#slPl').innerHTML = state.playlists.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    $('#slPl').value = slot ? slot.playlistId : (state.playlists.find(p => p.id !== screenById(sid).playlistId) || state.playlists[0]).id;
+    slSet(slot || { days: [6, 0] });
+    $('#slDelete').hidden = !slot;
+    $('#slotDlg').showModal();
+  }
+  $('#slotDlg').addEventListener('close', () => {
+    const ed = slotEdit; slotEdit = null; if (!ed || $('#slotDlg').returnValue !== 'save') return;
+    const sc = screenById(ed.sid), f = slForm(), x = { id: ed.id || uid(), playlistId: f.playlistId, ...cleanSchedule(f) };
+    if (!x.days.length && !x.startTime && !x.endTime && !x.startDate && !x.endDate && !confirm('Ce créneau couvre tout le temps : la playlist par défaut ne passera plus. Continuer ?')) return;
+    sc.slots = sc.slots || [];
+    const i = sc.slots.findIndex(s => s.id === x.id); if (i >= 0) sc.slots[i] = x; else sc.slots.unshift(x);
+    save(i >= 0 ? 'Créneau modifié' : 'Créneau ajouté (en tête de priorité)');
+  });
+  $('#slDelete').onclick = () => { const ed = slotEdit; if (!ed) return; $('#slotDlg').close('cancel'); const sc = screenById(ed.sid); sc.slots = sc.slots.filter(s => s.id !== ed.id); save('Créneau supprimé'); };
 
   // ---------- Mes playlists ----------
   function plDuration(p) {
@@ -247,15 +333,18 @@ const Admin = (() => {
     $('#plTitle').textContent = p.name;
     const active = p.items.filter(i => i.enabled && ODSchedule.isActive(i)).length, dur = plDuration(p);
     $('#plSub').textContent = p.items.length ? `${p.items.length} élément${p.items.length > 1 ? 's' : ''} · ${active} en ce moment${dur ? ' · ' + dur : ''}` : 'Playlist vide';
-    $('#plScreens').innerHTML = '<span class="subt" style="margin:0 6px 0 0;align-self:center">Diffusée sur</span>' + state.screens.map(s => `<button class="chip ${s.playlistId === p.id ? 'on' : ''}" data-assign="${esc(s.id)}">${s.playlistId === p.id ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
+    const planned = state.screens.filter(s => (s.slots || []).some(x => x.playlistId === p.id)).map(s => s.name + ' (' + s.slots.filter(x => x.playlistId === p.id).map(x => ODSchedule.describe({ schedule: x })).join(' ; ') + ')');
+    $('#plSub').textContent += planned.length ? ' · programmée sur ' + planned.join(', ') : '';
+    $('#plScreens').innerHTML = '<span class="subt" style="margin:0 6px 0 0;align-self:center">Par défaut sur</span>' + state.screens.map(s => `<button class="chip ${s.playlistId === p.id ? 'on' : ''}" data-assign="${esc(s.id)}">${s.playlistId === p.id ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
     const playingIds = new Set(screensOfPlaylist(p.id).map(s => { const l = liveOf(s.id); return l && l.info.item && l.info.item.id; }).filter(Boolean));
     $('#items').innerHTML = p.items.map((e, i) => {
       const li = libItem(e.ref); if (!li) return '';
       const wait = e.enabled && !ODSchedule.isActive(e);
-      return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" draggable="true" data-uid="${esc(e.uid)}">
+      return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" draggable="true" data-uid="${esc(e.uid)}" title="Clic : quand le diffuser, effets, durée">
         <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}">${playingIds.has(e.uid) ? '<span class="now"><i></i>À l’écran</span>' : `<span class="num">${i + 1}</span>`}${li.type === 'image' ? `<span class="badge">${e.duration} s</span>` : li.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}</div>
         <span class="t">${esc(li.name)}</span><span class="s">${esc(e.enabled ? ODSchedule.describe(e) : 'Désactivé')}${versionTag(li)}</span></button>`;
     }).join('') + `<button class="card add" id="addItem"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Ajouter</span><span class="s">Depuis la bibliothèque</span></button>`;
+    $('#plHint').textContent = p.items.length ? 'Clique sur un média pour choisir quand le diffuser (jours, heures, dates), sa durée et ses effets. Glisse-le pour changer l’ordre.' : '';
     fillAll($('#items'));
   }
   $('#plScreens').addEventListener('click', e => {
@@ -1048,7 +1137,7 @@ const Admin = (() => {
   function render() {
     if (!state || $('#app').hidden) return;
     renderSide();
-    ({ live: renderLive, screen: renderScreen, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
+    ({ live: renderLive, screen: renderScreen, planning: renderPlanning, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
     setEyebrow();
   }
   function refreshLive() {

@@ -27,6 +27,8 @@ const EVENTS = [
   ['R', 'Réglages renommé Paramètres, sous-onglets dans le menu'], ['R', 'Playlists sous la Bibliothèque, gérées dans « Mes playlists »'],
   ['R', 'Bibliothèque : « Mes médias » avec bascules Tout / Vidéos / Photos / YouTube'], ['F', 'Copie locale réglable depuis Mes playlists'],
   ['R', 'Esthétique plus chaleureuse : couleurs, relief, ombres'],
+  ['S', 'Planification'], ['F', 'Planification des playlists par écran (créneaux, priorités)'], ['F', 'Frise de la semaine en couleur'],
+  ['R', 'Programmation des médias plus visible dans les playlists'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

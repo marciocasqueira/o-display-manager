@@ -8,7 +8,8 @@ const Screen = (() => {
   const wmCache = { name: '', url: '', img: null };
   const settings = () => (state && state.settings) || DEFAULT_SETTINGS;
   const myScreen = () => state && state.screens.find(s => s.id === screenId);
-  const myItems = () => { const p = playlistOf(myScreen()); return p ? p.items : []; };
+  let lastPl = null;
+  const myItems = () => { const p = activePlaylist(myScreen()); return p ? p.items : []; };
   const list = () => myItems().map(resolveEntry).filter(e => e && ODSchedule.isActive(e));
 
   function status(msg, ms) {
@@ -227,7 +228,8 @@ const Screen = (() => {
     if (curMedia && curMedia.tagName === 'VIDEO' && curMedia.duration) { pos = curMedia.currentTime; dur = curMedia.duration; }
     else if (curMedia && curMedia.tagName === 'IMG' && current) { dur = current.duration; const left = paused ? imgRemain : Math.max(0, imgEnd - Date.now()); pos = Math.max(0, dur - left / 1000); progress = dur ? pos / dur : null; }
     else if (curMedia && curMedia.youtube) { const yt = $('#' + active)._yt; try { pos = yt.getCurrentTime(); dur = yt.getDuration(); progress = dur ? pos / dur : null; } catch {} }
-    return { screen: screenId, at: Date.now(), paused, pos, dur, item: item ? { id: item.id, name: item.name, type: item.type, youtubeId: item.youtubeId || null } : null, progress };
+    const apl = state && activePlaylist(myScreen());
+    return { screen: screenId, at: Date.now(), playlist: apl ? apl.name : null, paused, pos, dur, item: item ? { id: item.id, name: item.name, type: item.type, youtubeId: item.youtubeId || null } : null, progress };
   }
   let lastFileWrite = 0;
   async function publishLive() {
@@ -262,6 +264,15 @@ const Screen = (() => {
     });
     setInterval(async () => { try { const f = await libFile(CONFIG); if (f.lastModified !== configStamp) { onState(await readConfig()); Cache.run(); } } catch {} }, 5000);
     setInterval(publishLive, 1000);
+    // Planification : changement de playlist à l'heure prévue (à la fin du média en cours)
+    lastPl = (activePlaylist(myScreen()) || {}).id || null;
+    setInterval(() => {
+      if (!state) return;
+      const p = activePlaylist(myScreen()), id = p ? p.id : null;
+      if (id === lastPl) return;
+      lastPl = id; status('Planification : ' + (p ? 'playlist « ' + p.name + ' »' : 'aucune playlist'), 6000);
+      if (!current) next();
+    }, 15000);
     Cache.run(); setInterval(() => Cache.run(), 60000);
   }
   function togglePause() {
