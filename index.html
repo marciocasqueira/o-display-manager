@@ -509,6 +509,36 @@ button.ver { font-size: 11.5px; color: var(--faint); }
 .hero2 .stats .live b { color: var(--green); }
 @media (max-width: 1100px) { .navbtns { left: 24px; } }
 
+/* Filigranes */
+.ovtop { display: grid; grid-template-columns: minmax(0, 760px) minmax(240px, 1fr); gap: 18px; align-items: start; }
+.ovprev { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; }
+.ovprev .ph { position: absolute; inset: 0; }
+.ovclock { position: absolute; left: 10px; top: 8px; z-index: 9; font-size: 11px; color: #fff; background: rgba(0,0,0,.45); padding: 2px 8px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.ovside { display: flex; flex-direction: column; gap: 12px; }
+.ovtl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 12px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: var(--r, 16px); padding: 12px 16px; }
+.ovtl-h { position: relative; display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); }
+.ovtl-h b { position: absolute; top: 0; bottom: -400px; width: 2px; background: var(--red); pointer-events: none; }
+.ovtl { position: relative; overflow: hidden; }
+.ovtl-n { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovtl-r { position: relative; height: 14px; border-radius: 4px; background: var(--fill); }
+.ovtl-r i { position: absolute; top: 0; bottom: 0; background: var(--gold, var(--blue)); border-radius: 4px; }
+.ovtl-r.off i { opacity: .3; }
+.ovlist { display: flex; flex-direction: column; gap: 8px; }
+.ovcard { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.ovcard.sel { border-color: var(--gold, var(--blue)); box-shadow: 0 0 0 1px var(--gold, var(--blue)); }
+.ovth { width: 56px; height: 40px; border-radius: 8px; flex: none; background: var(--fill) center/contain no-repeat; }
+.ovtx { flex: 1; min-width: 0; } .ovtx b { display: block; } .ovtx small { color: var(--sub); font-size: 12px; }
+.oved { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.ovsl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.ovsl span { display: flex; justify-content: space-between; color: var(--sub); } .ovsl b { color: var(--ink); font-weight: 600; }
+.ovsl input { accent-color: var(--blue); }
+.ovpos { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
+.ovpos button { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--fill); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.ovpos button i { width: 8px; height: 8px; border-radius: 2px; background: var(--faint); }
+.ovpos button.on { background: var(--blue); border-color: var(--blue); } .ovpos button.on i { background: var(--blue-ink); }
+.ovqr-g { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 18px; align-items: start; }
+.ovqr canvas { width: 220px; height: auto; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.15); }
+@media (max-width: 1000px) { .ovtop, .ovqr-g { grid-template-columns: 1fr; } }
 /* ---------- Téléphone et petite fenêtre : menu en tiroir, lignes empilées ---------- */
 .menubtn, .menuback { display: none; }
 @media (max-width: 860px) {
@@ -678,18 +708,8 @@ button.ver { font-size: 11.5px; color: var(--faint); }
 
       <!-- Filigrane -->
       <section class="view" id="v-watermark" hidden>
-        <div class="head"><div><h1>Habillage</h1><div class="subt">Filigrane : Ton logo, superposé en direct sur tous les écrans. Tes fichiers ne sont pas modifiés.</div></div></div>
-        <div class="preview" id="wmPreview" style="max-width:760px"><div class="ph" style="background:linear-gradient(135deg,#6e3a20,#c98a52 60%,#f0d8b8)"></div><img class="wm" id="wmImg" alt=""></div>
-        <div class="group" style="max-width:760px">
-          <div class="line"><div class="lbl">Logo<small id="wmName">Aucun logo choisi</small></div><label class="btn">Choisir…<input type="file" id="wmFile" accept="image/*" hidden></label></div>
-          <div class="line"><div class="lbl">Afficher le filigrane</div><span class="switch"><input type="checkbox" id="wmEnabled" aria-label="Afficher le filigrane"><span></span></span></div>
-          <div class="line"><div class="lbl">Position</div>
-            <select id="wmPos" aria-label="Position"><option value="top-left">En haut à gauche</option><option value="top-right">En haut à droite</option><option value="bottom-left">En bas à gauche</option><option value="bottom-right">En bas à droite</option><option value="center">Au centre</option></select></div>
-          <div class="line"><div class="lbl">Opacité<small id="wmOpV"></small></div><input type="range" id="wmOp" min="0.05" max="1" step="0.05" aria-label="Opacité" style="width:220px;accent-color:var(--blue)"></div>
-          <div class="line"><div class="lbl">Taille<small id="wmSizeV"></small></div><input type="range" id="wmSize" min="3" max="40" step="1" aria-label="Taille" style="width:220px;accent-color:var(--blue)"></div>
-          <div class="line"><div class="lbl">Marge<small id="wmMarginV"></small></div><input type="range" id="wmMargin" min="0" max="15" step="0.5" aria-label="Marge" style="width:220px;accent-color:var(--blue)"></div>
-        </div>
-        <div><button class="btn primary" id="wmSave">Enregistrer</button></div>
+        <div class="head"><div><h1>Habillage</h1><div class="subt">Filigranes : logos et QR codes superposés en direct sur les écrans, chacun avec son rythme d’apparition. Tes fichiers ne sont pas modifiés.</div></div></div>
+        <div id="ovBody" style="display:flex;flex-direction:column;gap:14px"></div>
       </section>
 
       <!-- Réglages -->
@@ -862,7 +882,7 @@ button.ver { font-size: 11.5px; color: var(--faint); }
   <div id="A" class="layer"></div>
   <div id="B" class="layer"></div>
   <div id="fallback"></div>
-  <img id="wm" alt="">
+  <div id="ovl" style="position:absolute;inset:0;z-index:10;pointer-events:none;overflow:hidden"></div>
   <div id="status"></div>
   <div id="screenbar"><button id="fsBtn">Plein écran</button><button id="toAdmin">Gestion</button></div>
   <div id="start" hidden>

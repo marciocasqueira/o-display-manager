@@ -5,7 +5,6 @@ const Screen = (() => {
   let screenId = '', current = null, lastIndex = -1, active = 'A', timer = null, watchdog = null, fallbackTimer = null, gen = 0;
   let curMedia = null; // élément affiché (video, img) pour l'aperçu en direct
   let paused = false, imgEnd = 0, imgRemain = 0;
-  const wmCache = { name: '', url: '', img: null };
   const settings = () => (state && state.settings) || DEFAULT_SETTINGS;
   const myScreen = () => state && state.screens.find(s => s.id === screenId);
   let lastPl = null;
@@ -17,25 +16,37 @@ const Screen = (() => {
     const s = $('#status'); s.textContent = msg; s.classList.add('show');
     clearTimeout(status.t); status.t = setTimeout(() => s.classList.remove('show'), ms || 4000);
   }
-  async function wmUrl(name) {
-    if (wmCache.name === name) return wmCache.url;
-    if (wmCache.url) URL.revokeObjectURL(wmCache.url);
-    Object.assign(wmCache, { name, url: '', img: null });
-    try { wmCache.url = URL.createObjectURL(await playFile(name)); const i = new Image(); i.src = wmCache.url; wmCache.img = i; } catch {}
-    return wmCache.url;
+  // ---------- Filigranes : plusieurs logos / QR codes, chacun avec son rythme d'apparition
+  const ovFiles = new Map(); // fichier → { url, img }
+  let ovItem = null, ovOff = true;
+  async function ovFile(name) {
+    if (ovFiles.has(name)) return ovFiles.get(name);
+    const e = { url: '', img: null }; ovFiles.set(name, e);
+    try { e.url = URL.createObjectURL(await playFile(name)); const i = new Image(); i.src = e.url; e.img = i; } catch {}
+    return e;
   }
+  async function ovSync() {
+    const list = settings().overlays || [], root = $('#ovl');
+    const want = new Set(list.map(o => o.id));
+    root.querySelectorAll('[data-ov]').forEach(el => { if (!want.has(el.dataset.ov)) el.remove(); });
+    for (const o of list) {
+      if (!o.file) continue;
+      let box = root.querySelector(`[data-ov="${o.id}"]`);
+      if (!box) { box = document.createElement('div'); box.dataset.ov = o.id; box.style.opacity = 0; box.innerHTML = '<img alt="">'; root.appendChild(box); }
+      const f = await ovFile(o.file), img = box.firstElementChild;
+      if (f.url && img.getAttribute('src') !== f.url) img.src = f.url;
+      ovStyle(box, img, o, 'vw');
+    }
+    ovTick();
+  }
+  function ovTick() {
+    const list = settings().overlays || [], now = Date.now();
+    list.forEach(o => { const box = $('#ovl').querySelector(`[data-ov="${o.id}"]`); if (box) ovShow(box, o, !ovOff && ovVisible(o, list, now)); });
+  }
+  setInterval(ovTick, 500);
   async function applyWatermark(item) {
-    const w = settings().watermark, el = $('#wm');
-    const on = w.enabled && w.file && (!item || item.watermark !== false);
-    if (!on) { el.style.opacity = 0; return; }
-    const src = await wmUrl(w.file);
-    if (!src) { el.style.opacity = 0; return; }
-    if (el.src !== src) el.src = src;
-    const m = (w.margin ?? 3) + 'vmin';
-    Object.assign(el.style, { width: (w.size || 12) + 'vw', height: 'auto', top: 'auto', bottom: 'auto', left: 'auto', right: 'auto', transform: '' });
-    if (w.position === 'center') Object.assign(el.style, { top: '50%', left: '50%', transform: 'translate(-50%,-50%)' });
-    else { el.style[w.position.startsWith('top') ? 'top' : 'bottom'] = m; el.style[w.position.endsWith('left') ? 'left' : 'right'] = m; }
-    el.style.opacity = w.opacity ?? .85;
+    ovItem = item; ovOff = !!(item && item.watermark === false);
+    await ovSync();
   }
   let fbUrl = { name: '', url: '' };
   async function showFallback() {
@@ -43,7 +54,7 @@ const Screen = (() => {
     if (fi !== fbUrl.name) { if (fbUrl.url) URL.revokeObjectURL(fbUrl.url); fbUrl = { name: fi, url: '' }; if (fi) { try { fbUrl.url = URL.createObjectURL(await playFile(fi)); } catch {} } }
     paintFallback($('#fallback'), s, fbUrl.url, 'vw');
     $('#fallback').classList.add('show');
-    $('#wm').style.opacity = 0;
+    ovOff = true; ovTick();
     ['A', 'B'].forEach(id => { const l = $('#' + id); l.classList.remove('show'); stopLayer(l); });
     current = null; curMedia = null;
     clearTimeout(fallbackTimer); fallbackTimer = setTimeout(next, 15000);
@@ -217,12 +228,15 @@ const Screen = (() => {
         else if (curMedia.tagName === 'IMG') drawCover(curMedia, curMedia.naturalWidth, curMedia.naturalHeight, false);
       } catch {}
       ctx.filter = 'none';
-      const w = s.watermark, wi = wmCache.img;
-      if (w.enabled && item.watermark !== false && wi && wi.complete && wi.naturalWidth) {
-        const ww = W * w.size / 100, wh = ww * wi.naturalHeight / wi.naturalWidth, m = Math.min(W, H) * (w.margin || 0) / 100;
-        const x = w.position === 'center' ? (W - ww) / 2 : w.position.endsWith('left') ? m : W - ww - m;
-        const y = w.position === 'center' ? (H - wh) / 2 : w.position.startsWith('top') ? m : H - wh - m;
-        ctx.globalAlpha = w.opacity; ctx.drawImage(wi, x, y, ww, wh); ctx.globalAlpha = 1;
+      if (item.watermark !== false) {
+        const list = s.overlays || [], now = Date.now();
+        list.forEach(o => {
+          const f = ovFiles.get(o.file), wi = f && f.img; if (!wi || !wi.complete || !wi.naturalWidth || !ovVisible(o, list, now)) return;
+          const ww = W * o.size / 100, wh = o.frame === 'circle' ? ww : ww * wi.naturalHeight / wi.naturalWidth, m = Math.min(W, H) * o.margin / 100;
+          const [v, h] = o.position === 'center' ? ['middle', 'center'] : o.position.split('-');
+          const x = h === 'left' ? m : h === 'right' ? W - ww - m : (W - ww) / 2, y = v === 'top' ? m : v === 'bottom' ? H - wh - m : (H - wh) / 2;
+          ctx.globalAlpha = o.opacity; if (o.frame === 'card') { ctx.fillStyle = hexA(o.bg, o.bgOp); ctx.fillRect(x, y, ww, wh); } ctx.drawImage(wi, x, y, ww, wh); ctx.globalAlpha = 1;
+        });
       }
     } else if (!item) {
       ctx.fillStyle = '#FFFFFF'; ctx.font = '600 34px Inter, sans-serif'; ctx.textAlign = 'center';

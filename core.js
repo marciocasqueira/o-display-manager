@@ -171,6 +171,70 @@ function editOverlays(e, unit = 'vw') {
 }
 
 // Écran d'attente : fond, image et texte (unit : vw sur l'écran, cqw dans un aperçu)
+// ---------- Filigranes (plusieurs logos / QR codes superposés à l'écran) ----------
+const OV_POS = { 'top-left': 'En haut à gauche', 'top-center': 'En haut au centre', 'top-right': 'En haut à droite', 'middle-left': 'Au milieu à gauche', center: 'Au centre', 'middle-right': 'Au milieu à droite', 'bottom-left': 'En bas à gauche', 'bottom-center': 'En bas au centre', 'bottom-right': 'En bas à droite' };
+const OV_DEFAULT = { id: '', name: 'Filigrane', file: '', enabled: true, position: 'bottom-right', size: 12, margin: 3, opacity: 0.9,
+  show: 'always', pct: 50, cycle: 60, group: 'A', dur: 10,
+  frame: 'none', radius: 12, pad: 6, color: '#FFFFFF', bw: 4, bg: '#FFFFFF', bgOp: 1, shadow: false, anim: 'fade',
+  bright: 100, contrast: 100, sat: 100, gray: false };
+function cleanOverlay(o) {
+  o = { ...OV_DEFAULT, ...(o || {}) };
+  const n = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
+  const col = (v, d) => /^#[0-9a-f]{6}$/i.test(v || '') ? v : d;
+  return { id: String(o.id || 'ov-' + Math.random().toString(36).slice(2, 8)), name: String(o.name || 'Filigrane').slice(0, 60), file: String(o.file || ''), enabled: o.enabled !== false,
+    position: OV_POS[o.position] ? o.position : 'bottom-right', size: n(o.size, 3, 60, 12), margin: n(o.margin, 0, 20, 3), opacity: n(o.opacity, 0.05, 1, 0.9),
+    show: ['always', 'part', 'rotate'].includes(o.show) ? o.show : 'always', pct: n(o.pct, 5, 100, 50), cycle: n(o.cycle, 5, 3600, 60), group: String(o.group || 'A').slice(0, 20), dur: n(o.dur, 2, 600, 10),
+    frame: ['none', 'round', 'circle', 'card', 'outline'].includes(o.frame) ? o.frame : 'none', radius: n(o.radius, 0, 50, 12), pad: n(o.pad, 0, 25, 6), color: col(o.color, '#FFFFFF'), bw: n(o.bw, 0, 20, 4),
+    bg: col(o.bg, '#FFFFFF'), bgOp: n(o.bgOp, 0, 1, 1), shadow: !!o.shadow, anim: ['fade', 'slide', 'zoom', 'none'].includes(o.anim) ? o.anim : 'fade',
+    bright: n(o.bright, 20, 200, 100), contrast: n(o.contrast, 20, 200, 100), sat: n(o.sat, 0, 200, 100), gray: !!o.gray };
+}
+// Visible à l'instant « now » ? (horloge commune : tous les écrans sont synchronisés)
+function ovVisible(o, all, now = Date.now()) {
+  if (!o.enabled || !o.file) return false;
+  const t = now / 1000;
+  if (o.show === 'part') return (t % o.cycle) < o.cycle * o.pct / 100;
+  if (o.show === 'rotate') {
+    const grp = all.filter(x => x.enabled && x.file && x.show === 'rotate' && x.group === o.group);
+    const total = grp.reduce((s, x) => s + x.dur, 0); if (!total) return false;
+    let ph = t % total; for (const x of grp) { if (ph < x.dur) return x.id === o.id; ph -= x.dur; }
+    return false;
+  }
+  return true;
+}
+function ovDescribe(o, all) {
+  if (o.show === 'part') { const on = Math.round(o.cycle * o.pct / 100); return `Visible ${o.pct} % du temps (${on} s toutes les ${o.cycle} s)`; }
+  if (o.show === 'rotate') { const grp = all.filter(x => x.enabled && x.show === 'rotate' && x.group === o.group); return `En alternance (groupe ${o.group} : ${grp.length} élément${grp.length > 1 ? 's' : ''}), ${o.dur} s chacun`; }
+  return 'Toujours visible';
+}
+const hexA = (hex, a) => { const v = parseInt(hex.slice(1), 16); return `rgba(${v >> 16 & 255},${v >> 8 & 255},${v & 255},${a})`; };
+// Met en forme un filigrane (boîte + image). « unit » : vw à l'écran, % dans un aperçu
+function ovStyle(box, img, o, unit = 'vw') {
+  const W = o.size, m = o.margin, mU = unit === 'vw' ? 'vmin' : '%';
+  const s = box.style; s.position = 'absolute'; s.width = W + unit; s.top = s.bottom = s.left = s.right = 'auto';
+  const [v, h] = o.position === 'center' ? ['middle', 'center'] : o.position.split('-');
+  let tx = '0', ty = '0';
+  if (v === 'top') s.top = m + mU; else if (v === 'bottom') s.bottom = m + mU; else { s.top = '50%'; ty = '-50%'; }
+  if (h === 'left') s.left = m + mU; else if (h === 'right') s.right = m + mU; else { s.left = '50%'; tx = '-50%'; }
+  box.dataset.base = `translate(${tx},${ty})`;
+  s.boxSizing = 'border-box'; s.overflow = 'hidden'; s.lineHeight = '0';
+  s.padding = o.frame === 'card' ? (o.pad * W / 100) + unit : '0';
+  s.background = o.frame === 'card' ? hexA(o.bg, o.bgOp) : 'transparent';
+  s.border = o.frame === 'outline' || (o.frame === 'card' && o.bw) || (o.frame === 'circle' && o.bw) || (o.frame === 'round' && o.bw) ? `${(o.bw * W / 300).toFixed(3)}${unit} solid ${o.color}` : '0';
+  s.borderRadius = o.frame === 'circle' ? '50%' : o.frame === 'none' ? '0' : o.radius + '%';
+  s.aspectRatio = o.frame === 'circle' ? '1 / 1' : 'auto';
+  s.boxShadow = o.shadow ? `0 ${0.6 * W / 12}${unit} ${2 * W / 12}${unit} rgba(0,0,0,.45)` : 'none';
+  s.transition = 'opacity .7s ease, transform .7s ease';
+  img.style.width = '100%'; img.style.height = o.frame === 'circle' ? '100%' : 'auto'; img.style.objectFit = o.frame === 'circle' ? 'cover' : 'contain'; img.style.display = 'block';
+  img.style.borderRadius = o.frame === 'round' && !o.bw ? o.radius + '%' : '0';
+  img.style.filter = [o.bright !== 100 ? `brightness(${o.bright}%)` : '', o.contrast !== 100 ? `contrast(${o.contrast}%)` : '', o.sat !== 100 ? `saturate(${o.sat}%)` : '', o.gray ? 'grayscale(1)' : ''].filter(Boolean).join(' ') || 'none';
+  if (o.frame === 'round' && !o.bw) { s.borderRadius = '0'; s.overflow = 'visible'; }
+}
+function ovShow(box, o, on) {
+  const hid = o.anim === 'slide' ? ' translateY(25%)' : o.anim === 'zoom' ? ' scale(.85)' : '';
+  box.style.opacity = on ? o.opacity : 0;
+  box.style.transform = (box.dataset.base || '') + (on ? '' : hid);
+  if (o.anim === 'none') box.style.transition = 'none';
+}
 const FIT_LABELS = { contain: 'Ajuster', cover: 'Remplir', fill: 'Étirer', center: 'Centrer', tile: 'Mosaïque' };
 function paintFallback(el, s, url, unit = 'vw') {
   const fb = s.fallback || DEFAULT_SETTINGS.fallback;
@@ -203,6 +267,10 @@ function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   const set = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
   set.watermark = { ...DEFAULT_SETTINGS.watermark, ...((s.settings || {}).watermark || {}) };
+  // Plusieurs filigranes ; l'ancien filigrane unique devient le premier de la liste
+  if (Array.isArray(set.overlays)) set.overlays = set.overlays.map(cleanOverlay).slice(0, 30);
+  else set.overlays = set.watermark.file ? [cleanOverlay({ id: 'ov-logo', name: 'Logo', file: set.watermark.file, enabled: set.watermark.enabled, position: set.watermark.position, size: set.watermark.size, margin: set.watermark.margin, opacity: set.watermark.opacity })] : [];
+  { const f = set.overlays.find(o => o.enabled && o.file) || set.overlays[0]; set.watermark = f ? { enabled: set.overlays.some(o => o.enabled && o.file), file: f.file, position: f.position.includes('-') && !f.position.startsWith('middle') && !f.position.endsWith('center') ? f.position : 'bottom-right', opacity: f.opacity, size: f.size, margin: f.margin } : { ...DEFAULT_SETTINGS.watermark }; }
   set.fallback = { ...DEFAULT_SETTINGS.fallback, ...((s.settings || {}).fallback || {}) };
   set.branding = { ...DEFAULT_SETTINGS.branding, ...((s.settings || {}).branding || {}) };
   let library = Array.isArray(s.library) ? s.library.filter(x => x && x.id) : [];
@@ -293,7 +361,7 @@ const Cache = {
     let scope = 'screens'; try { scope = localStorage.getItem('odm-cache-scope') || 'screens'; } catch {}
     const pls = scope === 'all' ? state.playlists : [...new Set(state.screens.flatMap(sc => [sc.playlistId, ...(sc.slots || []).map(sl => sl.playlistId)]))].map(playlistById).filter(Boolean);
     pls.forEach(p => p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }));
-    const w = state.settings.watermark.file; if (w) s.add(w);
+    (state.settings.overlays || []).forEach(o => { if (o.enabled && o.file) s.add(o.file); });
     const fi = state.settings.fallback.image; if (fi) s.add(fi);
     return s;
   },

@@ -200,7 +200,7 @@ const Admin = (() => {
       x.filter = filt; x.drawImage(bmp, (W - bmp.width * contain) / 2, (H - bmp.height * contain) / 2, bmp.width * contain, bmp.height * contain);
     } else { const r = fmt === 'original' ? contain : cover; x.filter = filt; x.drawImage(bmp, (W - bmp.width * r) / 2, (H - bmp.height * r) / 2, bmp.width * r, bmp.height * r); }
     x.filter = 'none'; bmp.close && bmp.close();
-    const wm = state.settings.watermark;
+    const wm = (state.settings.overlays || []).find(o => o.enabled && o.file && !o.file.startsWith('_qr-')) || state.settings.watermark;
     if (logo && wm && wm.file) {
       try { const lb = await createImageBitmap(await libFile(wm.file)); const lw = W * Math.max(0.12, (wm.size || 12) / 100), lh = lw * lb.height / lb.width, m = Math.min(W, H) * 0.035;
         x.globalAlpha = wm.opacity || 0.9; x.drawImage(lb, W - lw - m, H - lh - m, lw, lh); x.globalAlpha = 1; } catch {}
@@ -528,7 +528,7 @@ const Admin = (() => {
   const SEC_NAME = { ecrans: 'Écrans', planning: 'Planification', medias: 'Médias', playlists: 'Playlists', social: 'Réseaux sociaux', habillage: 'Habillage', parametres: 'Paramètres' };
   const TABS = {
     medias: [['Bibliothèque', { type: 'library' }], ['Arrivées du téléphone', { type: 'inbox' }], ['Atelier de retouche', { type: 'effects' }]],
-    habillage: [['Écran d’attente', { type: 'settings', tab: 'waiting' }], ['Filigrane', { type: 'watermark' }]],
+    habillage: [['Écran d’attente', { type: 'settings', tab: 'waiting' }], ['Filigranes', { type: 'watermark' }]],
   };
   const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab);
   function renderTabs() {
@@ -1122,8 +1122,7 @@ const Admin = (() => {
     $('#imgOpts').hidden = l.type !== 'image';
     $('#dFilter').querySelector('[value="aquarelle"]').disabled = l.type !== 'image';
     await fillPreview($('#dPreview'), l);
-    const w = state.settings.watermark;
-    if (w.enabled && w.file) { const u = await thumbUrl(w.file); if (u) { const img = document.createElement('img'); img.className = 'wm'; img.src = u; img.alt = ''; placeWm(img, w); $('#dPreview').appendChild(img); } }
+    await ovPaint($('#dPreview'), Date.now());
     setSchedule(e.schedule || {}); $('#dEvery').value = String(e.every || 1);
     updatePreview();
     $('#dlg').showModal();
@@ -1496,34 +1495,194 @@ const Admin = (() => {
     return { render, leave() { cancelAnimationFrame(raf); if (media && media.pause) media.pause(); } };
   })();
 
-  // ---------- Filigrane ----------
-  const wmForm = () => ({ enabled: $('#wmEnabled').checked, position: $('#wmPos').value, opacity: +$('#wmOp').value, size: +$('#wmSize').value, margin: +$('#wmMargin').value });
-  async function wmRefresh() {
-    const w = { ...state.settings.watermark, ...wmForm() };
-    $('#wmOpV').textContent = Math.round(w.opacity * 100) + ' %'; $('#wmSizeV').textContent = w.size + ' % de la largeur'; $('#wmMarginV').textContent = w.margin + ' %';
-    $('#wmName').textContent = w.file ? 'Logo enregistré dans la bibliothèque' : 'Aucun logo choisi';
-    const img = $('#wmImg'), u = w.file ? await thumbUrl(w.file) : '';
-    if (u) { img.src = u; img.style.display = w.enabled ? '' : 'none'; placeWm(img, w); } else img.style.display = 'none';
+  // ---------- Filigranes (plusieurs logos / QR codes, rythme d'apparition, cadres et effets) ----------
+  const ovl = () => state.settings.overlays || (state.settings.overlays = []);
+  let ovSel = null, ovSpeed = 1, ovT0 = Date.now(), ovClock0 = Date.now(), ovTimer = null, ovSaveT = null, ovBg = lsGet('odm-ov-bg') || '', ovQr = null;
+  const ovNow = () => ovClock0 + (Date.now() - ovT0) * ovSpeed;
+  function ovSyncWm() { const l = ovl(), f = l.find(o => o.enabled && o.file) || l[0]; state.settings.watermark = f ? { enabled: l.some(o => o.enabled && o.file), file: f.file, position: /^(top|bottom)-(left|right)$/.test(f.position) || f.position === 'center' ? f.position : 'bottom-right', opacity: f.opacity, size: f.size, margin: f.margin } : { ...DEFAULT_SETTINGS.watermark, enabled: false }; }
+  function ovCommit(msg) { ovSyncWm(); clearTimeout(ovSaveT); ovSaveT = setTimeout(() => { flushConfig().then(() => { if (msg) toast(msg); Cache.run(); }).catch(e => toast('Enregistrement impossible : ' + e.message)); }, 350); }
+  // Dessine les filigranes visibles à l'instant « now » dans un aperçu (unités en %)
+  async function ovPaint(box, now, only) {
+    box.querySelectorAll('.ovp').forEach(x => x.remove());
+    const l = ovl();
+    for (const o of l) {
+      if (!o.file || (only && o.id !== only)) continue;
+      const u = await thumbUrl(o.file); if (!u) continue;
+      const d = document.createElement('div'); d.className = 'ovp'; d.dataset.ovp = o.id; d.innerHTML = `<img src="${u}" alt="">`;
+      box.appendChild(d); ovStyle(d, d.firstElementChild, o, '%'); d.style.zIndex = 5; ovShow(d, o, only ? true : ovVisible(o, l, now));
+    }
   }
-  function fillWatermark() {
-    const w = state.settings.watermark;
-    $('#wmEnabled').checked = w.enabled; $('#wmPos').value = w.position; $('#wmOp').value = w.opacity; $('#wmSize').value = w.size; $('#wmMargin').value = w.margin;
-    wmRefresh();
+  function ovTickPreview() {
+    const box = $('#ovPrev'); if (!box || view.type !== 'watermark') { clearInterval(ovTimer); ovTimer = null; return; }
+    const l = ovl(), now = ovNow();
+    box.querySelectorAll('.ovp').forEach(d => { const o = l.find(x => x.id === d.dataset.ovp); if (o) ovShow(d, o, ovVisible(o, l, now)); });
+    const T = ovSpan(), cur = $('#ovCursor'); if (cur) cur.style.left = ((now / 1000) % T / T * 100) + '%';
+    const clk = $('#ovClock'); if (clk) clk.textContent = Math.floor((now / 1000) % T) + ' s';
   }
-  ['#wmEnabled', '#wmPos', '#wmOp', '#wmSize', '#wmMargin'].forEach(s => $(s).addEventListener('input', wmRefresh));
-  $('#wmFile').onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    if (kindOf(f.name) !== 'image') return toast('Choisis une image (PNG transparent conseillé)');
-    const name = '_filigrane-' + Date.now().toString(36) + '.' + ext(f.name);
-    try {
-      await copyIn(f, name);
-      const old = state.settings.watermark.file;
-      state.settings.watermark = { ...state.settings.watermark, ...wmForm(), file: name, enabled: true };
-      if (old && old !== name) { try { await lib.removeEntry(old); } catch {} }
-      await save('Logo enregistré'); fillWatermark();
-    } catch { toast('Copie du logo impossible'); }
-  };
-  $('#wmSave').onclick = () => { state.settings.watermark = { ...state.settings.watermark, ...wmForm() }; save('Filigrane enregistré'); };
+  // Durée de la frise : assez longue pour voir un cycle complet
+  function ovSpan() {
+    const l = ovl().filter(o => o.enabled && o.file); let T = 60;
+    l.forEach(o => { if (o.show === 'part') T = Math.max(T, o.cycle); });
+    const groups = {}; l.filter(o => o.show === 'rotate').forEach(o => { groups[o.group] = (groups[o.group] || 0) + o.dur; });
+    Object.values(groups).forEach(t => { T = Math.max(T, t * 2); });
+    return Math.min(T, 600);
+  }
+  function ovTimeline() {
+    const l = ovl().filter(o => o.file), T = ovSpan(), N = 240;
+    const rows = l.map(o => {
+      let segs = '', start = -1;
+      for (let i = 0; i <= N; i++) {
+        const on = i < N && ovVisible(o, ovl(), (i * T / N) * 1000);
+        if (on && start < 0) start = i; if (!on && start >= 0) { segs += `<i style="left:${start / N * 100}%;width:${(i - start) / N * 100}%"></i>`; start = -1; }
+      }
+      return `<div class="ovtl-n">${esc(o.name)}</div><div class="ovtl-r ${o.enabled ? '' : 'off'}">${segs}</div>`;
+    }).join('');
+    return `<div class="ovtl"><div></div><div class="ovtl-h"><span>0 s</span><span>${Math.round(T / 2)} s</span><span>${T} s</span><b id="ovCursor"></b></div>${rows}</div>`;
+  }
+  async function fillWatermark() {
+    const l = ovl(); if (ovSel && !l.find(o => o.id === ovSel)) ovSel = null;
+    const o = ovSel && l.find(x => x.id === ovSel);
+    const bgs = state.library.filter(x => x.type === 'image' && !x.base).slice(0, 40);
+    $('#ovBody').innerHTML = `
+      <div class="ovtop">
+        <div class="preview ovprev" id="ovPrev"><div class="ph" id="ovPh" style="background:linear-gradient(135deg,#3a2414,#8a5a32 55%,#d9b98e)"></div><span class="ovclock" id="ovClock"></span></div>
+        <div class="ovside">
+          <div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn primary">＋ Importer une image<input type="file" id="ovFile" accept="image/*" hidden></label><button class="btn" id="ovQrBtn">＋ Créer un QR code</button></div>
+          <label class="field">Fond de l’aperçu<select id="ovBgSel"><option value="">Dégradé</option>${bgs.map(b => `<option value="${esc(b.id)}" ${ovBg === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+          <div class="seg" id="ovSpeed">${[[1, 'Temps réel'], [5, '× 5'], [20, '× 20']].map(([v, n]) => `<button data-spd="${v}" class="${ovSpeed === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <div class="subt" style="margin:0">Ce que tu vois ici est exactement ce qui s’affiche sur les écrans, au même moment (toutes les horloges sont synchronisées). Accélère pour voir les alternances.</div>
+        </div>
+      </div>
+      ${l.length ? ovTimeline() : ''}
+      <div id="ovQrBox"></div>
+      <div class="ovlist">${l.map((x, i) => `<div class="ovcard ${x.id === ovSel ? 'sel' : ''}" data-ovsel="${esc(x.id)}"><div class="ovth" data-ovth="${esc(x.file)}"></div>
+          <div class="ovtx"><b>${esc(x.name)}</b><small>${esc(OV_POS[x.position])} · ${esc(ovDescribe(x, l))}</small></div>
+          <span class="switch" title="Afficher"><input type="checkbox" data-oven="${esc(x.id)}" ${x.enabled ? 'checked' : ''} aria-label="Afficher ${esc(x.name)}"><span></span></span>
+          <button class="iconbtn" data-ovup="${i}" ${i ? '' : 'disabled'} aria-label="Monter">▲</button><button class="iconbtn" data-ovdn="${i}" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Descendre">▼</button>
+          <button class="btn" data-ovdup="${esc(x.id)}">Dupliquer</button><button class="btn danger" data-ovdel="${esc(x.id)}">Supprimer</button></div>`).join('') || '<div class="empty-note" style="padding:30px">Aucun filigrane. Importe ton logo ou crée un QR code Facebook / Instagram.</div>'}</div>
+      ${o ? ovEditor(o) : (l.length ? '<div class="subt">Clique sur un filigrane pour le régler.</div>' : '')}`;
+    for (const el of $('#ovBody').querySelectorAll('[data-ovth]')) { const u = await thumbUrl(el.dataset.ovth); if (u) el.style.backgroundImage = `url("${u}")`; }
+    if (ovBg) { const b = libItem(ovBg); if (b) { const u = await thumbUrl(b.file); if (u) $('#ovPh').style.background = `center/cover url("${u}")`; } }
+    await ovPaint($('#ovPrev'), ovNow());
+    if (ovQr) ovQrPanel();
+    if (!ovTimer) ovTimer = setInterval(ovTickPreview, 250);
+    ovTickPreview();
+  }
+  const sl2 = (k, label, min, max, step, val, unit = '') => `<label class="ovsl"><span>${label}<b data-ovv="${k}">${k === 'opacity' || k === 'bgOp' ? Math.round(val * 100) + ' %' : val + unit}</b></span><input type="range" data-ov="${k}" min="${min}" max="${max}" step="${step}" value="${val}" data-unit="${unit}"></label>`;
+  function ovEditor(o) {
+    const groups = [...new Set(ovl().filter(x => x.show === 'rotate').map(x => x.group).concat(['A', 'B', 'C']))];
+    return `<div class="oved">
+      <div class="step"><b>Image</b>
+        <label class="field">Nom<input data-ov="name" value="${esc(o.name)}"></label>
+        <label class="btn" style="align-self:flex-start">Remplacer l’image…<input type="file" id="ovReplace" accept="image/*" hidden></label></div>
+      <div class="step"><b>Position et taille</b>
+        <div class="ovpos">${Object.entries(OV_POS).map(([k, n]) => `<button data-ovpos="${k}" class="${o.position === k ? 'on' : ''}" title="${n}" aria-label="${n}"><i></i></button>`).join('')}</div>
+        ${sl2('size', 'Taille', 3, 60, 1, o.size, ' % de la largeur')}${sl2('margin', 'Marge', 0, 20, 0.5, o.margin, ' %')}${sl2('opacity', 'Opacité', 0.05, 1, 0.05, o.opacity)}</div>
+      <div class="step"><b>Apparition</b>
+        <div class="seg" id="ovShow">${[['always', 'Toujours'], ['part', 'Une partie du temps'], ['rotate', 'En alternance']].map(([k, n]) => `<button data-ovshow="${k}" class="${o.show === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        ${o.show === 'part' ? sl2('pct', 'Visible', 5, 100, 5, o.pct, ' % du temps') + sl2('cycle', 'Sur un cycle de', 10, 600, 5, o.cycle, ' s') : ''}
+        ${o.show === 'rotate' ? `<label class="field">Groupe d’alternance<select data-ov="group">${groups.map(g => `<option ${o.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></label>${sl2('dur', 'Durée d’affichage', 2, 120, 1, o.dur, ' s')}
+          <div class="subt" style="margin:0">Les filigranes du même groupe se succèdent, l’un après l’autre (par exemple QR Facebook puis QR Instagram). Place-les au même endroit.</div>` : ''}
+        <label class="field">Animation<select data-ov="anim">${[['fade', 'Fondu'], ['slide', 'Glissement'], ['zoom', 'Zoom'], ['none', 'Aucune']].map(([k, n]) => `<option value="${k}" ${o.anim === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="step"><b>Cadre</b>
+        <div class="seg" id="ovFrame">${[['none', 'Aucun'], ['round', 'Coins arrondis'], ['circle', 'Rond'], ['card', 'Carte'], ['outline', 'Contour']].map(([k, n]) => `<button data-ovframe="${k}" class="${o.frame === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        ${['round', 'card', 'outline'].includes(o.frame) ? sl2('radius', 'Arrondi', 0, 50, 1, o.radius, ' %') : ''}
+        ${o.frame === 'card' ? sl2('pad', 'Marge intérieure', 0, 25, 1, o.pad, ' %') + `<div class="row" style="gap:12px;align-items:center"><label class="subt" style="margin:0">Fond <input type="color" data-ov="bg" value="${o.bg}"></label></div>` + sl2('bgOp', 'Opacité du fond', 0, 1, 0.05, o.bgOp) : ''}
+        ${o.frame !== 'none' ? sl2('bw', 'Bordure', 0, 20, 1, o.bw) + `<label class="subt" style="margin:0">Couleur de la bordure <input type="color" data-ov="color" value="${o.color}"></label>` : ''}
+        <label class="subt" style="margin:0;display:flex;gap:8px;align-items:center"><input type="checkbox" data-ovchk="shadow" ${o.shadow ? 'checked' : ''}> Ombre portée</label></div>
+      <div class="step"><b>Effets</b>
+        ${sl2('bright', 'Luminosité', 20, 200, 5, o.bright, ' %')}${sl2('contrast', 'Contraste', 20, 200, 5, o.contrast, ' %')}${sl2('sat', 'Saturation', 0, 200, 5, o.sat, ' %')}
+        <label class="subt" style="margin:0;display:flex;gap:8px;align-items:center"><input type="checkbox" data-ovchk="gray" ${o.gray ? 'checked' : ''}> Noir et blanc</label></div>
+    </div>`;
+  }
+  const ovCur = () => ovl().find(o => o.id === ovSel);
+  async function ovUpdate(re) { const o = ovCur(); if (!o) return; Object.assign(o, cleanOverlay(o)); ovCommit(); if (re) return fillWatermark(); await ovPaint($('#ovPrev'), ovNow()); const tl = $('.ovtl'); if (tl) tl.outerHTML = ovTimeline(); const c = $('#ovBody').querySelector(`[data-ovsel="${o.id}"] small`); if (c) c.textContent = OV_POS[o.position] + ' · ' + ovDescribe(o, ovl()); }
+  $('#ovBody').addEventListener('input', e => {
+    const k = e.target.dataset.ov; if (!k) return; const o = ovCur(); if (!o) return;
+    o[k] = e.target.type === 'range' ? +e.target.value : e.target.value;
+    const v = $('#ovBody').querySelector(`[data-ovv="${k}"]`); if (v) v.textContent = (k === 'opacity' || k === 'bgOp' ? Math.round(o[k] * 100) + ' %' : o[k] + (e.target.dataset.unit || ''));
+    ovUpdate(false);
+  });
+  $('#ovBody').addEventListener('change', async e => {
+    const t = e.target;
+    if (t.dataset.ov === 'name') { const c = $('#ovBody').querySelector(`[data-ovsel="${ovSel}"] b`); if (c) c.textContent = t.value; }
+    if (t.dataset.oven) { const o = ovl().find(x => x.id === t.dataset.oven); if (o) { o.enabled = t.checked; ovCommit(); fillWatermark(); } return; }
+    if (t.dataset.ovchk) { const o = ovCur(); o[t.dataset.ovchk] = t.checked; return ovUpdate(false); }
+    if (t.id === 'ovBgSel') { ovBg = t.value; lsSet('odm-ov-bg', ovBg || null); return fillWatermark(); }
+    if (t.id === 'ovFile' || t.id === 'ovReplace') {
+      const f = t.files[0]; t.value = ''; if (!f) return;
+      if (kindOf(f.name) !== 'image') return toast('Choisis une image (PNG transparent conseillé)');
+      const name = '_filigrane-' + Date.now().toString(36) + '.' + ext(f.name);
+      try { await copyIn(f, name); } catch { return toast('Copie de l’image impossible'); }
+      if (t.id === 'ovReplace') { const o = ovCur(); o.file = name; }
+      else { const o = cleanOverlay({ name: f.name.replace(/\.[^.]+$/, '').slice(0, 40), file: name }); ovl().push(o); ovSel = o.id; }
+      ovCommit('Filigrane enregistré'); fillWatermark();
+    }
+  });
+  $('#ovBody').addEventListener('click', async e => {
+    const t = e.target.closest('button, [data-ovsel]'); if (!t) return; const d = t.dataset, l = ovl();
+    if (d.spd) { ovClock0 = ovNow(); ovT0 = Date.now(); ovSpeed = +d.spd; $('#ovSpeed').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === t)); return; }
+    if (d.ovpos) { ovCur().position = d.ovpos; $('#ovBody').querySelectorAll('[data-ovpos]').forEach(b => b.classList.toggle('on', b === t)); return ovUpdate(false); }
+    if (d.ovshow) { ovCur().show = d.ovshow; return ovUpdate(true); }
+    if (d.ovframe) { ovCur().frame = d.ovframe; return ovUpdate(true); }
+    if (d.ovup || d.ovdn) { const i = +(d.ovup || d.ovdn), j = d.ovup ? i - 1 : i + 1; [l[i], l[j]] = [l[j], l[i]]; ovCommit(); return fillWatermark(); }
+    if (d.ovdup) { const o = l.find(x => x.id === d.ovdup); const c = cleanOverlay({ ...o, id: '', name: o.name + ' (copie)' }); l.splice(l.indexOf(o) + 1, 0, c); ovSel = c.id; ovCommit('Filigrane dupliqué'); return fillWatermark(); }
+    if (d.ovdel) { const o = l.find(x => x.id === d.ovdel); if (!confirm('Supprimer le filigrane « ' + o.name + ' » ?')) return; state.settings.overlays = l.filter(x => x !== o); if (o.file && !state.settings.overlays.some(x => x.file === o.file)) { try { await lib.removeEntry(o.file); } catch {} } ovCommit('Filigrane supprimé'); return fillWatermark(); }
+    if (d.ovsel && !e.target.closest('.switch')) { ovSel = ovSel === d.ovsel ? null : d.ovsel; return fillWatermark(); }
+    if (t.id === 'ovQrBtn') { ovQr = ovQr ? null : { kind: 'instagram', url: '', caption: 'Suivez-nous sur Instagram', color: '#111111', icon: true }; return ovQr ? ovQrPanel() : ($('#ovQrBox').innerHTML = ''); }
+  });
+
+  // ---- QR codes (Facebook, Instagram, site, avis Google…)
+  const QR_KINDS = { facebook: ['Facebook', 'https://www.facebook.com/', 'Retrouvez-nous sur Facebook', '#1877F2'], instagram: ['Instagram', 'https://www.instagram.com/', 'Suivez-nous sur Instagram', '#DD2A7B'], site: ['Site web', 'https://', 'Commandez sur notre site', '#111111'], avis: ['Avis Google', 'https://g.page/r/', 'Laissez-nous un avis ⭐', '#4285F4'], autre: ['Autre lien', 'https://', '', '#111111'] };
+  function ovQrPanel() {
+    const q = ovQr;
+    $('#ovQrBox').innerHTML = `<div class="step ovqr"><b>Créer un QR code</b>
+      <div class="seg" id="qrKind">${Object.entries(QR_KINDS).map(([k, v]) => `<button data-qrk="${k}" class="${q.kind === k ? 'on' : ''}">${v[0]}</button>`).join('')}</div>
+      <div class="ovqr-g"><div class="col" style="display:flex;flex-direction:column;gap:10px">
+        <label class="field">Adresse (lien)<input id="qrUrl" value="${esc(q.url || QR_KINDS[q.kind][1])}" placeholder="https://www.instagram.com/odelices"></label>
+        <label class="field">Texte sous le QR code<input id="qrCap" value="${esc(q.caption)}" maxlength="40"></label>
+        <div class="row" style="gap:14px;align-items:center;flex-wrap:wrap"><label class="subt" style="margin:0">Couleur <input type="color" id="qrCol" value="${q.color}"></label>
+          <label class="subt" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="qrIcon" ${q.icon ? 'checked' : ''}> Icône au centre</label></div>
+        <div class="row" style="gap:8px"><button class="btn primary" id="qrAdd">Ajouter comme filigrane</button><button class="btn" id="qrClose">Fermer</button></div>
+        <div class="subt" id="qrSt" style="margin:0">Teste-le avec l’appareil photo de ton téléphone avant de l’afficher.</div></div>
+        <canvas id="qrCanvas" width="600" height="700"></canvas></div></div>`;
+    qrDraw();
+  }
+  async function qrDraw() {
+    const cv = $('#qrCanvas'); if (!cv) return; const q = ovQr, url = ($('#qrUrl').value || '').trim();
+    if (!window.ODMQR) { try { await loadScript('qrlib.js'); } catch { $('#qrSt').textContent = '⚠ Le générateur de QR code n’a pas pu être chargé.'; return false; } }
+    const qr = ODMQR(url || ' ', q.icon ? 'H' : 'M');
+    const n = qr.count, cap = ($('#qrCap').value || '').trim(), S = 600, pad = 44, H = cap ? 700 : 600; cv.height = H;
+    const x = cv.getContext('2d'); x.clearRect(0, 0, S, H);
+    x.fillStyle = '#FFFFFF'; x.beginPath(); x.roundRect(0, 0, S, H, 36); x.fill();
+    const cell = (S - pad * 2) / n; x.fillStyle = $('#qrCol').value;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(pad + c * cell, pad + r * cell, Math.ceil(cell), Math.ceil(cell));
+    if (q.icon) {
+      const R = S * 0.11, cx = S / 2, cy = S / 2; x.fillStyle = '#FFFFFF'; x.beginPath(); x.arc(cx, cy, R + 10, 0, Math.PI * 2); x.fill();
+      if (q.kind === 'instagram') { const g = x.createLinearGradient(cx - R, cy + R, cx + R, cy - R); g.addColorStop(0, '#F58529'); g.addColorStop(.5, '#DD2A7B'); g.addColorStop(1, '#8134AF'); x.fillStyle = g; x.beginPath(); x.roundRect(cx - R, cy - R, R * 2, R * 2, R * .55); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = R * .16; x.beginPath(); x.roundRect(cx - R * .6, cy - R * .6, R * 1.2, R * 1.2, R * .38); x.stroke(); x.beginPath(); x.arc(cx, cy, R * .3, 0, Math.PI * 2); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(cx + R * .36, cy - R * .36, R * .08, 0, Math.PI * 2); x.fill(); }
+      else { x.fillStyle = QR_KINDS[q.kind][3]; x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fill(); x.fillStyle = '#fff'; x.font = `800 ${R * 1.25}px Inter, Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(q.kind === 'facebook' ? 'f' : q.kind === 'avis' ? 'G' : '↗', cx, cy + R * .06); }
+    }
+    if (cap) { x.fillStyle = '#111'; x.font = '700 38px Montserrat, Inter, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(cap, S / 2, S + 40, S - 40); }
+    return true;
+  }
+  $('#ovBody').addEventListener('input', e => { if (['qrUrl', 'qrCap', 'qrCol'].includes(e.target.id)) { ovQr.url = $('#qrUrl').value; ovQr.caption = $('#qrCap').value; ovQr.color = $('#qrCol').value; qrDraw(); } });
+  $('#ovBody').addEventListener('change', e => { if (e.target.id === 'qrIcon') { ovQr.icon = e.target.checked; qrDraw(); } });
+  $('#ovBody').addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.qrk) { const k = t.dataset.qrk; ovQr.kind = k; ovQr.url = QR_KINDS[k][1]; ovQr.caption = QR_KINDS[k][2]; return ovQrPanel(); }
+    if (t.id === 'qrClose') { ovQr = null; $('#ovQrBox').innerHTML = ''; return; }
+    if (t.id === 'qrAdd') {
+      const url = ($('#qrUrl').value || '').trim(); if (!/^https?:\/\/\S+\.\S+/.test(url) || url === QR_KINDS[ovQr.kind][1]) return toast('Indique l’adresse complète de ta page');
+      if (!(await qrDraw())) return;
+      const blob = await new Promise(r => $('#qrCanvas').toBlob(r, 'image/png')), name = '_qr-' + Date.now().toString(36) + '.png';
+      try { await copyIn(new File([blob], name), name); } catch { return toast('Enregistrement du QR code impossible'); }
+      const sameGroup = ovl().filter(o => o.file.startsWith('_qr-'));
+      const o = cleanOverlay({ name: 'QR ' + QR_KINDS[ovQr.kind][0], file: name, position: 'bottom-right', size: 11, margin: 3, opacity: 1, frame: 'card', radius: 8, pad: 0, bw: 0, shadow: true, show: sameGroup.length ? 'rotate' : 'always', group: 'QR', dur: 12 });
+      if (sameGroup.length) sameGroup.forEach(s => { if (s.show === 'always') { s.show = 'rotate'; s.group = 'QR'; s.dur = s.dur || 12; } });
+      ovl().push(o); ovSel = o.id; ovQr = null;
+      ovCommit(sameGroup.length ? 'QR code ajouté : il alterne avec les autres QR codes' : 'QR code ajouté'); fillWatermark();
+    }
+  });
 
   // =================================================================
   //   RÉGLAGES (5 sous-onglets)

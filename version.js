@@ -49,6 +49,7 @@ const EVENTS = [
   ['F', 'Médias : arrivées du téléphone via OneDrive (HEIC converti en JPG)'],
   ['C', 'Réseaux sociaux : publier sur Facebook et Instagram'], ['F', 'Formats, logo, légende par l’IA, aperçu téléphone, programmation'], ['S', 'Publications'], ['S', 'Comptes'],
   ['R', 'Affichage sur téléphone : menu en tiroir, réglages empilés'],
+  ['F', 'Plusieurs filigranes : apparition permanente, partielle ou en alternance'], ['F', 'Cadres et effets des filigranes'], ['F', 'QR codes Facebook / Instagram / avis'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
