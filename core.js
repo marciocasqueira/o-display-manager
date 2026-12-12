@@ -31,6 +31,7 @@ const MOVES = {
 const DEFAULT_SETTINGS = {
   storeName: 'O Délices', defaultImageDuration: 10, transition: 'fade', transitionDuration: 1, sound: false, fallbackText: 'Bienvenue',
   watermark: { enabled: false, file: '', position: 'bottom-right', opacity: 0.85, size: 12, margin: 3 },
+  branding: { logoLarge: '', logoLargeDark: '', logoSmall: '', bannerBg: 'none' },
 };
 
 const bus = 'BroadcastChannel' in window ? new BroadcastChannel('odm') : { postMessage() {}, addEventListener() {} };
@@ -171,6 +172,7 @@ function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   const set = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
   set.watermark = { ...DEFAULT_SETTINGS.watermark, ...((s.settings || {}).watermark || {}) };
+  set.branding = { ...DEFAULT_SETTINGS.branding, ...((s.settings || {}).branding || {}) };
   let library = Array.isArray(s.library) ? s.library.filter(x => x && x.id) : [];
   let screens = Array.isArray(s.screens) ? s.screens.filter(x => x && x.id) : [];
   let playlists = Array.isArray(s.playlists) ? s.playlists.filter(x => x && x.id) : null;
