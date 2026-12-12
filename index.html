@@ -203,30 +203,36 @@
 
 
   /* ---------- Menu en accordéon ---------- */
-  .menu { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-  .cat { border-radius: 12px; transition: background .2s; }
-  .cat.open { background: color-mix(in srgb, var(--cc) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 14%, transparent); }
-  .cathead { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink); text-align: left; min-height: 42px; }
-  .cathead:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
-  .cicon { width: 26px; height: 26px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 82%, #fff), var(--cc)); box-shadow: 0 2px 6px color-mix(in srgb, var(--cc) 35%, transparent), inset 0 1px 0 rgba(255,255,255,.3); }
+  .menu { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; --hov: rgba(0,0,0,.045); --pill: rgba(0,0,0,.07); }
+  :root[data-theme=dark] .menu { --hov: rgba(255,255,255,.05); --pill: rgba(255,255,255,.1); }
+  .cat { position: relative; }
+  .cathead { display: flex; align-items: center; gap: 11px; width: 100%; border: 0; background: none; padding: 7px 10px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--ink); text-align: left; min-height: 40px; transition: background .15s; }
+  .cathead:hover { background: var(--hov); }
+  .cat.open .cathead { font-weight: 600; }
+  .cicon { width: 26px; height: 26px; border-radius: 7px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--cc); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); }
+  .cicon svg { width: 15px; height: 15px; }
   .clabel { flex: 1; min-width: 0; }
-  .ccount { font-size: 12px; color: var(--faint); font-weight: 500; }
-  .ccount.live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); font-size: 0; }
-  .chev { color: var(--faint); transition: transform .2s; flex: none; }
+  .ccount { font-size: 12px; color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ccount.live { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: none; font-size: 0; }
+  .chev { color: var(--faint); opacity: 0; transition: transform .2s, opacity .15s; flex: none; width: 12px; height: 12px; }
+  .cathead:hover .chev, .cat.open .chev { opacity: .7; }
   .cat.open .chev { transform: rotate(90deg); }
   .catbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
   .catbody > .catwrap { min-height: 0; overflow: hidden; }
   .cat.open .catbody { grid-template-rows: 1fr; }
-  .cat .catbody .nav, .cat .catbody > div > .nav { padding-left: 46px; min-height: 34px; font-size: 13.5px; position: relative; }
-  .cat .catbody .nav svg { position: absolute; left: 18px; stroke: var(--cc); }
-  .cat .catbody .nav.on { background: color-mix(in srgb, var(--cc) 15%, transparent); color: var(--ink); }
-  .cat.open .catwrap { padding-bottom: 6px; }
+  .cat .catbody .nav, .cat .catbody > div > .nav { margin-left: 22px; width: calc(100% - 22px); padding: 6px 10px 6px 26px; min-height: 32px; font-size: 13.5px; font-weight: 500; color: var(--sub); position: relative; border-radius: 8px; background: none; }
+  .cat .catwrap { position: relative; padding: 2px 0 6px; }
+  .cat .catwrap::before { content: ''; position: absolute; left: 22px; top: 4px; bottom: 8px; width: 1px; background: var(--line); }
+  .cat .catbody .nav svg { position: absolute; left: 7px; width: 13px; height: 13px; stroke: var(--faint); }
+  .cat .catbody .nav:hover { background: var(--hov); color: var(--ink); }
+  .cat .catbody .nav.on { background: var(--pill); color: var(--ink); font-weight: 600; }
+  .cat .catbody .nav.on svg { stroke: var(--cc); }
+  .cat .catbody .nav.on::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--cc); }
   .eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--cc, var(--blue)); margin-bottom: 4px; }
   .eyebrow i { width: 8px; height: 8px; border-radius: 3px; background: var(--cc, var(--blue)); }
 
   /* ---------- Un peu de chaleur : relief, ombres, couleur ---------- */
-  .side { background: linear-gradient(180deg, var(--side), color-mix(in srgb, var(--side) 92%, var(--blue))); }
+  .side { background: var(--side); }
   .content { background: radial-gradient(1200px 500px at 85% -10%, color-mix(in srgb, var(--blue) 7%, transparent), transparent 70%), var(--bg); }
   .group { background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05); }
   :root[data-theme=dark] .group { background: var(--fill); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
@@ -362,7 +368,7 @@
 .sim .seg button{padding:5px 9px;font-size:12px}
 .sim input[type=range]{width:200px}
 #ipSimLbl{font-variant-numeric:tabular-nums;font-weight:600;min-width:46px}
-#ipSimRes{font-size:13px;color:var(--muted)}
+#ipSimRes{font-size:13px;color:var(--sub)}
 .bulk{background:color-mix(in srgb,var(--blue) 10%,var(--card))}
 .iplan{display:flex;flex-direction:column;gap:8px}
 .ip{display:grid;grid-template-columns:22px 64px minmax(140px,1.3fr) auto minmax(250px,2fr) auto;gap:12px;align-items:center;padding:10px 14px;border-radius:16px;background:var(--card);box-shadow:var(--shadow-s,0 1px 3px rgba(0,0,0,.08));transition:opacity .2s,box-shadow .2s}
@@ -371,11 +377,11 @@
 .ip.simon{box-shadow:0 0 0 2px var(--green)}
 .ip .art{width:64px;height:40px;border-radius:9px;overflow:hidden;background:var(--fill,#ddd);background-size:cover;background-position:center;position:relative}
 .ip .art img,.ip .art video{width:100%;height:100%;object-fit:cover}
-.ip .nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ip .nm small{color:var(--muted);font-size:12px}
+.ip .nm b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ip .nm small{color:var(--sub);font-size:12px}
 .ip .dd{display:flex;gap:3px}
 .ip .dd button{width:30px;height:28px;border-radius:8px;border:0;background:var(--fill,#e9e9ee);color:var(--text);font:600 11px Inter,sans-serif;cursor:pointer}
 .ip .dd button.on{background:var(--blue);color:#fff}
-.ip .tm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.ip .tm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--sub)}
 .ip .tm input,.ip .tm select{font-size:12px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:var(--card);color:var(--text)}
 .ip .tm input[type=date]{width:140px}.ip .tm input[type=time]{width:118px}.ip .tm{display:grid;grid-template-columns:auto auto auto auto;row-gap:6px}.ip .tm select{grid-column:span 2}
 .ip .sw2{width:40px;height:24px;border-radius:12px;border:0;background:var(--fill,#ccc);position:relative;cursor:pointer}
