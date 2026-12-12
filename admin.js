@@ -14,6 +14,7 @@ const Admin = (() => {
     list: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h12M4 12h12M4 17h8"></path></svg>',
     pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="#fff"></rect><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="#fff"></rect></svg>',
     play: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="#fff"></path></svg>',
+    prev: '<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M16 2v12l-8-6zM8 2v12L1 8z" fill="#fff"></path></svg>',
     next: '<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M2 2v12l8-6zM10 2v12l7-6z" fill="#fff"></path></svg>',
   };
   const fmtTime = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -99,14 +100,33 @@ const Admin = (() => {
   const TAB_NAME = { waiting: 'Écran d’attente', output: 'Réglages de diffusion', media: 'Emplacement des médias', display: 'Affichage', ms: 'Connexion Microsoft', ai: 'Connexions IA', backup: 'Sauvegarde des données' };
   // Accordéon : ouvrir une catégorie referme les autres
   function openCat(id) { document.querySelectorAll('#menu .cat').forEach(c => { const on = c.dataset.cat === id; c.classList.toggle('open', on); c.querySelector('.cathead').setAttribute('aria-expanded', on); }); }
-  function go(v) {
+  // Historique de navigation : boutons Précédent / Suivant, Alt+← / Alt+→, boutons latéraux de la souris
+  const navKey = v => [v.type, v.type === 'settings' ? v.tab : '', ['screen', 'playlist'].includes(v.type) ? v.id : '', v.type === 'effects' ? v.fxId || '' : ''].join('|');
+  let navPos = 0, navMax = 0;
+  function go(v, fromHistory) {
     if (view.type === 'effects' && v.type && v.type !== 'effects') FX.leave();
+    const before = navKey(view);
     view = { ...view, ...v };
     document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'v-' + view.type; });
     openCat(catOf(view));
     render();
-    window.scrollTo(0, 0);
+    const after = navKey(view);
+    if (!fromHistory && after !== before) {
+      const snap = { type: view.type, id: view.id, tab: view.tab, fxId: view.fxId };
+      if (history.state && history.state.odm) { navPos++; navMax = navPos; history.pushState({ odm: snap, pos: navPos }, ''); }
+      else { navPos = navMax = 0; history.replaceState({ odm: snap, pos: 0 }, ''); }
+    }
+    if (after !== before) window.scrollTo(0, 0);
+    paintNav();
   }
+  function paintNav() { $('#navBack').disabled = navPos <= 0; $('#navFwd').disabled = navPos >= navMax; }
+  addEventListener('popstate', e => {
+    const st = e.state; if (!st || !st.odm || !state || $('#app').hidden) return;
+    document.querySelectorAll('dialog[open]').forEach(d => d.close('cancel'));
+    navPos = st.pos; go(st.odm, true);
+  });
+  $('#navBack').onclick = () => { if (navPos > 0) history.back(); };
+  $('#navFwd').onclick = () => { if (navPos < navMax) history.forward(); };
   document.querySelector('.side').addEventListener('click', e => {
     const h = e.target.closest('.cathead');
     if (h) { const c = h.closest('.cat'); if (c.classList.contains('open')) { c.classList.remove('open'); h.setAttribute('aria-expanded', false); } else openCat(c.dataset.cat); return; }
@@ -182,6 +202,7 @@ const Admin = (() => {
     return `<div class="hero ${small ? 'sm' : ''}">${img ? `<img class="shot" src="${dyn ? img : ''}" alt="">` : ''}<div class="shade"></div>
       <div class="pill ${info.paused ? 'paused' : ''}"><i></i>${info.paused ? 'En pause' : 'En direct'}${small ? ' · ' + esc(sc.name) : ''}</div>
       <div class="cap"><div class="t"><b>${esc(it ? it.name : 'Écran d’attente')}</b><span>${dyn ? esc(meta) : ''}</span>${pct != null ? `<div class="prog"><i style="width:${dyn ? pct : 0}%"></i></div>` : ''}</div>
+      <button class="glass" data-cmd="prev" data-sc="${esc(sc.id)}" aria-label="Élément précédent">${ICON.prev}</button>
       ${it ? `<button class="glass" data-cmd="pause" data-sc="${esc(sc.id)}" aria-label="${info.paused ? 'Reprendre' : 'Pause'}">${info.paused ? ICON.play : ICON.pause}</button>` : ''}
       <button class="glass" data-cmd="next" data-sc="${esc(sc.id)}" aria-label="Élément suivant">${ICON.next}</button></div></div>`;
   }
@@ -1334,7 +1355,7 @@ const Admin = (() => {
     await syncLibrary();
     if (state.format !== 3 || !state.updatedAt) await writeConfig();
     await loadDisplays(false);
-    go({ type: 'live' });
+    go({ type: 'live' }, true); navPos = navMax = 0; history.replaceState({ odm: { type: 'live' }, pos: 0 }, ''); paintNav();
     bus.postMessage({ type: 'state', state });
     Cache.run();
     if (lsGet('odm-autostart') === '1') {

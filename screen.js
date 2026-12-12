@@ -180,6 +180,12 @@ const Screen = (() => {
     lastIndex = n;
     play(l[n]);
   }
+  function prev() {
+    const l = list(); if (!l.length) return showFallback();
+    const idx = current ? l.findIndex(m => m.id === current.id) : lastIndex;
+    const n = ((idx >= 0 ? idx : 0) - 1 + l.length) % l.length;
+    lastIndex = n; play(l[n]);
+  }
   function onState(s) {
     const first = !state;
     state = normalize(s);
@@ -260,6 +266,7 @@ const Screen = (() => {
       if (m.type === 'state') { onState(m.state); Cache.run(); }
       else if (m.type === 'cmd' && (!m.screen || m.screen === screenId)) {
         if (m.action === 'next') next();
+        else if (m.action === 'prev') prev();
         else if (m.action === 'pause') togglePause();
         else if (m.action === 'reload') location.reload();
         else if (m.action === 'play') { const e2 = myItems().find(x => x.uid === m.id); const r = e2 && resolveEntry(e2); if (r) play(r); }

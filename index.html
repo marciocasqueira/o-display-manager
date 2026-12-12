@@ -63,7 +63,7 @@
   .themesw { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
   .themesw button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border: 0; border-radius: 10px; background: transparent; font-size: 14px; font-weight: 600; color: var(--sub); cursor: pointer; }
   .themesw button.on { background: var(--fill); color: var(--ink); }
-  .content { flex: 1; min-width: 0; padding: 34px 44px 60px; }
+  .content { flex: 1; min-width: 0; padding: 62px 44px 60px; }
   .view { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
   .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
   h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -.8px; line-height: 1.15; }
@@ -395,6 +395,14 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
 .btn, .chip, .nav, .cathead, .glass, .iconbtn, .themesw button { transition: transform .08s ease, background-color .12s ease; }
 .btn:active, .chip:active, .nav:active, .cathead:active, .glass:active, .iconbtn:active, .themesw button:active { transform: scale(.96); }
 .card:active .art { transform: scale(.98); }
+
+.navbtns { position: fixed; top: 16px; left: 294px; z-index: 50; display: flex; gap: 6px; }
+#app[hidden] ~ .navbtns, body.screen .navbtns { display: none; }
+.navbtns button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(12px); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform .08s ease, opacity .15s; }
+.navbtns button:hover:not(:disabled) { background: var(--fill); }
+.navbtns button:active:not(:disabled) { transform: scale(.92); }
+.navbtns button:disabled { opacity: .35; cursor: default; }
+@media (max-width: 900px) { .navbtns { left: auto; right: 12px; top: 30px; } }
 </style>
 </head>
 <body>
@@ -689,6 +697,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
     </form>
   </dialog>
   <button class="ver" id="ver" aria-label="Version et historique"></button>
+  <div class="navbtns" id="navBtns"><button id="navBack" aria-label="Précédent" title="Précédent (Alt+←)" disabled><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="navFwd" aria-label="Suivant" title="Suivant (Alt+→)" disabled><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   <dialog id="verDlg" style="width:min(680px,94vw)">
     <form method="dialog">
       <div class="sh-h"><b id="verTitle"></b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
