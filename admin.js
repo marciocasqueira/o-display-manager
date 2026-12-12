@@ -93,6 +93,371 @@ const Admin = (() => {
   const versionTag = l => l.edits ? ' · retouché' : '';
 
   let aiTab = 'anthropic';
+  // =====================================================================
+  //  Médias › Arrivées du téléphone (dossier OneDrive « À traiter »)
+  // =====================================================================
+  const inb = { acc: null, items: null, sel: new Set(), err: '', busy: false, missing: false };
+  const fmtSize = n => n > 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' Go' : n > 1e6 ? Math.round(n / 1e6) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
+  const isMediaName = n => /\.(jpe?g|png|webp|gif|heic|heif|mp4|mov|m4v|webm|mkv)$/i.test(n);
+  async function inboxLoad() {
+    inb.err = ''; inb.missing = false;
+    try {
+      const accs = MS.cfg().clientId ? await MS.accounts() : [];
+      inb.acc = accs.find(a => a.homeAccountId === lsGet('odm-inbox-acc')) || accs[0] || null;
+      if (!inb.acc) { inb.items = null; return; }
+      const list = await MS.inbox(inb.acc, state.social.inbox);
+      if (list === null) { inb.missing = true; inb.items = []; return; }
+      inb.items = list.filter(i => isMediaName(i.name)).sort((a, b) => String(b.lastModifiedDateTime).localeCompare(a.lastModifiedDateTime));
+      inb.sel = new Set([...inb.sel].filter(id => inb.items.some(i => i.id === id)));
+    } catch (e) { inb.err = e.message; inb.items = []; }
+  }
+  async function renderInbox(reload) {
+    const box = $('#inBody');
+    if (reload || inb.items === undefined || inb.items === null) { box.innerHTML = '<div class="empty-note">Lecture de OneDrive…</div>'; await inboxLoad(); }
+    if (view.type !== 'inbox') return;
+    if (!inb.acc) {
+      box.innerHTML = `<div class="note">Pour recevoir les photos et vidéos de ton téléphone, connecte d’abord ton compte Microsoft dans <b>Paramètres › Compte Microsoft</b>.</div>
+        <div><button class="btn primary" id="inGoMs">Ouvrir Compte Microsoft</button></div>`;
+      return;
+    }
+    const folder = state.social.inbox, n = inb.items.length;
+    box.innerHTML = `
+      <div class="step"><b>Comment ça marche</b>
+        <div class="subt" style="margin:0">Sur ton téléphone, ouvre la photo ou la vidéo › <b>Partager</b> › <b>OneDrive</b> › dossier <b>« ${esc(folder)} »</b>. Elle apparaît ici quelques secondes plus tard. Les photos HEIC de l’iPhone sont converties en JPG automatiquement.</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="subt" style="margin:0">Compte : <b>${esc(inb.acc.username)}</b></span>
+          <label class="subt" style="margin:0">Dossier OneDrive <input id="inFolder" value="${esc(folder)}" style="width:240px;margin-left:6px" aria-label="Dossier OneDrive"></label>
+          ${inb.missing ? '<button class="btn primary" id="inCreate">Créer ce dossier sur OneDrive</button>' : ''}</div>
+      </div>
+      ${inb.err ? `<div class="note">⚠ ${esc(inb.err)}</div>` : ''}
+      ${n ? `<div class="inbar"><b>${n} fichier${n > 1 ? 's' : ''} en attente</b><button class="btn" id="inAll">${inb.sel.size === n ? 'Tout désélectionner' : 'Tout sélectionner'}</button>
+          <span style="flex:1"></span><label class="subt" style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="inRemove" ${lsGet('odm-inbox-keep') === '1' ? '' : 'checked'}> Retirer de OneDrive après l’import (corbeille OneDrive)</label>
+          <button class="btn primary" id="inImport" ${inb.sel.size && !inb.busy ? '' : 'disabled'}>Importer ${inb.sel.size || ''} ${inb.sel.size > 1 ? 'fichiers' : 'fichier'}</button></div>
+        <div class="ingrid">${inb.items.map(i => { const th = i.thumbnails && i.thumbnails[0] && (i.thumbnails[0].medium || i.thumbnails[0].large || i.thumbnails[0].small); const vid = /\.(mp4|mov|m4v|webm|mkv)$/i.test(i.name);
+          return `<button class="incard ${inb.sel.has(i.id) ? 'sel' : ''}" data-in="${esc(i.id)}"><div class="th" ${th ? `style="background-image:url('${esc(th.url)}')"` : ''}>${th ? '' : vid ? '🎬' : '🖼'}</div><span class="ck">${inb.sel.has(i.id) ? '✓' : ''}</span>${vid ? '<span class="vb">Vidéo</span>' : ''}
+            <div class="nm"><b>${esc(i.name)}</b><span>${fmtSize(i.size)} · ${new Date(i.lastModifiedDateTime).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div></button>`; }).join('')}</div>`
+        : `<div class="empty-note" style="padding:40px">${inb.missing ? 'Le dossier n’existe pas encore sur OneDrive : crée-le avec le bouton ci-dessus.' : 'Rien en attente. Envoie une photo ou une vidéo depuis ton téléphone, puis clique sur Actualiser.'}</div>`}
+      <div id="inDone"></div>`;
+  }
+  $('#inRefresh').onclick = () => renderInbox(true);
+  $('#inBody').addEventListener('change', e => {
+    if (e.target.id === 'inFolder') { const v = e.target.value.trim().replace(/[\\/:*?"<>|]/g, '-').slice(0, 80); if (v && v !== state.social.inbox) { state.social.inbox = v; save('Dossier OneDrive enregistré').then(() => renderInbox(true)); } }
+    if (e.target.id === 'inRemove') lsSet('odm-inbox-keep', e.target.checked ? null : '1');
+  });
+  $('#inBody').addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'inGoMs') return go({ type: 'settings', tab: 'ms' });
+    if (t.id === 'inCreate') { try { await MS.ensureFolder(inb.acc, state.social.inbox); toast('Dossier créé sur OneDrive'); } catch (er) { toast(er.message); } return renderInbox(true); }
+    if (t.id === 'inAll') { inb.sel = inb.sel.size === inb.items.length ? new Set() : new Set(inb.items.map(i => i.id)); return renderInbox(); }
+    if (t.dataset.in) { inb.sel.has(t.dataset.in) ? inb.sel.delete(t.dataset.in) : inb.sel.add(t.dataset.in); return renderInbox(); }
+    if (t.id === 'inImport') return inboxImport();
+  });
+  async function inboxImport() {
+    const items = inb.items.filter(i => inb.sel.has(i.id)), remove = $('#inRemove') && $('#inRemove').checked, done = [];
+    inb.busy = true; renderInbox();
+    for (const [k, i] of items.entries()) {
+      const d = $('#inDone'); if (d) d.innerHTML = `<div class="note">Import ${k + 1} / ${items.length} : ${esc(i.name)}…</div>`;
+      try {
+        const heic = /\.(heic|heif)$/i.test(i.name);
+        const blob = await MS.fetchItem(inb.acc, i.id, heic);
+        const nm = await uniqueName(heic ? i.name.replace(/\.(heic|heif)$/i, '.jpg') : i.name);
+        await copyIn(new File([blob], nm), nm);
+        done.push(nm);
+        if (remove) { try { await MS.removeItem(inb.acc, i.id); } catch {} }
+      } catch (er) { toast('Import impossible : ' + i.name + ' (' + er.message + ')'); }
+    }
+    inb.busy = false; inb.sel.clear();
+    await syncLibrary(); await save(done.length + ' fichier' + (done.length > 1 ? 's' : '') + ' importé' + (done.length > 1 ? 's' : ''));
+    await renderInbox(true);
+    const ids = done.map(n => (state.library.find(l => l.file === n) || {}).id).filter(Boolean);
+    const d = $('#inDone'); if (d && ids.length) d.innerHTML = `<div class="inbar"><b>✓ ${ids.length} importé${ids.length > 1 ? 's' : ''}</b><span style="flex:1"></span>
+      <button class="btn" data-in-go="library">Voir dans la bibliothèque</button>${ids.length === 1 ? `<button class="btn" data-in-go="edit" data-id="${esc(ids[0])}">Retoucher</button><button class="btn primary" data-in-go="publish" data-id="${esc(ids[0])}">Publier sur les réseaux</button>` : ''}</div>`;
+  }
+  $('#inBody').addEventListener('click', e => {
+    const b = e.target.closest('[data-in-go]'); if (!b) return;
+    if (b.dataset.inGo === 'library') go({ type: 'library' });
+    if (b.dataset.inGo === 'edit') { view.fxId = b.dataset.id; go({ type: 'effects' }); }
+    if (b.dataset.inGo === 'publish') { soc.ref = b.dataset.id; go({ type: 'social', stab: 'compose' }); }
+  });
+
+  // =====================================================================
+  //  Réseaux sociaux : Publier · Publications · Comptes
+  // =====================================================================
+  const FORMATS = { square: ['Carré 1:1', 1080, 1080], portrait: ['Portrait 4:5', 1080, 1350], landscape: ['Paysage 1,91:1', 1080, 566], story: ['Story 9:16', 1080, 1920], original: ['Original', 0, 0] };
+  const IG_MAX = 2200, IG_TAGS = 30, FB_MAX = 63206;
+  const soc = { ref: null, fb: true, ig: true, story: false, format: 'portrait', fit: 'cover', logo: false, caption: '', when: '', mode: 'now', prev: 'ig', subject: '', details: '', filter: 'all', busy: false, preview: null, prevKey: '' };
+  const pageConf = () => { const c = META.conf(); const pages = c.pages || []; return pages.find(p => p.id === state.social.pageId) || pages[0] || null; };
+  const hashCount = t => (t.match(/#[\p{L}\p{N}_]+/gu) || []).length;
+  // Prépare la photo au bon format (rognage ou fond flou), avec les retouches et, si demandé, le logo
+  async function prepImage(item, fmt, fit, logo) {
+    const f = await libFile(item.file); const bmp = await createImageBitmap(f);
+    let [, W, H] = FORMATS[fmt] || FORMATS.portrait;
+    if (!W) { const k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height)); W = Math.round(bmp.width * k); H = Math.round(bmp.height * k); }
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const filt = editsFilter(item.edits, true, H / 1080) || 'none';
+    const cover = Math.max(W / bmp.width, H / bmp.height), contain = Math.min(W / bmp.width, H / bmp.height);
+    if (fit === 'contain' && fmt !== 'original') {
+      x.filter = 'blur(40px) brightness(.75)'; x.drawImage(bmp, (W - bmp.width * cover) / 2, (H - bmp.height * cover) / 2, bmp.width * cover, bmp.height * cover);
+      x.filter = filt; x.drawImage(bmp, (W - bmp.width * contain) / 2, (H - bmp.height * contain) / 2, bmp.width * contain, bmp.height * contain);
+    } else { const r = fmt === 'original' ? contain : cover; x.filter = filt; x.drawImage(bmp, (W - bmp.width * r) / 2, (H - bmp.height * r) / 2, bmp.width * r, bmp.height * r); }
+    x.filter = 'none'; bmp.close && bmp.close();
+    const wm = state.settings.watermark;
+    if (logo && wm && wm.file) {
+      try { const lb = await createImageBitmap(await libFile(wm.file)); const lw = W * Math.max(0.12, (wm.size || 12) / 100), lh = lw * lb.height / lb.width, m = Math.min(W, H) * 0.035;
+        x.globalAlpha = wm.opacity || 0.9; x.drawImage(lb, W - lw - m, H - lh - m, lw, lh); x.globalAlpha = 1; } catch {}
+    }
+    return new Promise(r => c.toBlob(b => r(new File([b], 'publication.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.92));
+  }
+  function socMedia() { return soc.ref ? libItem(soc.ref) : null; }
+  function socWarnings() {
+    const m = socMedia(), w = [], kind = m ? m.type : 'text';
+    if (!soc.fb && !soc.ig) w.push('Choisis au moins un réseau.');
+    if (soc.ig && !m) w.push('Instagram exige une photo ou une vidéo.');
+    if (soc.ig && m && m.type === 'youtube') w.push('Instagram n’accepte pas les liens YouTube.');
+    if (soc.ig && m && m.type === 'video' && !/\.(mp4|mov)$/i.test(m.file || '')) w.push('Instagram n’accepte que les vidéos MP4 ou MOV (pas le WebM).');
+    if (soc.ig && kind === 'image' && soc.format === 'original') w.push('Pour Instagram, choisis un format (le format « Original » n’est permis que sur Facebook).');
+    if (soc.ig && soc.story && kind === 'image' && soc.format !== 'story') w.push('Pour une story, le format 9:16 est conseillé.');
+    if (soc.ig && soc.caption.length > IG_MAX) w.push(`Texte trop long pour Instagram (${soc.caption.length} / ${IG_MAX} caractères).`);
+    if (soc.ig && hashCount(soc.caption) > IG_TAGS) w.push(`Trop de hashtags pour Instagram (${hashCount(soc.caption)} / ${IG_TAGS}).`);
+    if (!m && !soc.caption.trim()) w.push('Écris un texte ou choisis un média.');
+    if (m && m.type === 'video' && m.edits && JSON.stringify(cleanEdits(m.edits)) !== JSON.stringify(cleanEdits(DEFAULT_EDITS))) w.push('Les retouches d’une vidéo (coupe, couleurs, texte) ne sont pas appliquées sur les réseaux : c’est la vidéo d’origine qui part.');
+    if (soc.mode === 'later') {
+      const t = new Date(soc.when).getTime();
+      if (!soc.when || isNaN(t)) w.push('Choisis la date et l’heure de publication.');
+      else if (t < Date.now() + 10 * 60000) w.push('La date doit être au moins 10 minutes plus tard.');
+      else if (t > Date.now() + 29 * 86400000) w.push('Facebook limite la programmation à 29 jours.');
+    }
+    return w;
+  }
+  function renderSocial() {
+    const tab = view.stab || 'compose';
+    $('#socSubt').textContent = { compose: 'Crée une publication pour Facebook et Instagram', posts: 'Historique et publications programmées', accounts: 'Connexion à ta page Facebook et à ton compte Instagram' }[tab];
+    ({ compose: socCompose, posts: socPosts, accounts: socAccounts })[tab]();
+  }
+  // ---------- Publier
+  function socCompose() {
+    const pg = pageConf(), m = socMedia(), ready = META.connected() && pg;
+    const lib = state.library.filter(l => !l.base && l.type !== 'youtube' && (soc.filter === 'all' || l.type === soc.filter));
+    const isImg = m && m.type === 'image', w = socWarnings();
+    $('#socBody').innerHTML = `${!ready ? `<div class="note">${META.conf().appId ? 'Connecte-toi à Facebook' : 'Configure d’abord la connexion à Meta'} dans <b>Réseaux sociaux › Comptes</b> pour pouvoir publier. Tu peux déjà préparer ta publication.</div>` : ''}
+      <div class="soc"><div class="col">
+        <div class="step"><b><i>1</i>Média</b>
+          <div class="seg" id="socFilt">${[['all', 'Tout'], ['image', 'Photos'], ['video', 'Vidéos']].map(([k, n]) => `<button data-sf="${k}" class="${soc.filter === k ? 'on' : ''}">${n}</button>`).join('')}<button data-sf="none" class="${!soc.ref ? 'on' : ''}">Texte seul</button></div>
+          <div class="mpick" id="socPick">${lib.map(l => `<button data-sp="${esc(l.id)}" class="${soc.ref === l.id ? 'on' : ''}" title="${esc(l.name)}"><div class="art" data-ref="${esc(l.id)}" data-nobadge="1"></div><span>${esc(l.name)}</span></button>`).join('') || '<div class="subt">Aucun média.</div>'}</div>
+        </div>
+        <div class="step"><b><i>2</i>Réseaux</b>
+          <div class="nets">
+            <div class="net ${soc.fb ? 'on' : ''}" data-net="fb" style="--nc:#1877F2" role="switch" aria-checked="${soc.fb}" tabindex="0"><span class="lg">f</span><div><b>Facebook</b><small>${pg ? esc(pg.name) : 'Page non connectée'}</small></div></div>
+            <div class="net ${soc.ig ? 'on' : ''} ${pg && !pg.ig ? 'dis' : ''}" data-net="ig" style="--nc:#DD2A7B" role="switch" aria-checked="${soc.ig}" tabindex="0"><span class="lg" style="background:linear-gradient(45deg,#F58529,#DD2A7B,#8134AF)">◎</span><div><b>Instagram</b><small>${pg ? (pg.ig ? '@' + esc(pg.ig.username) : 'Aucun compte relié à la page') : 'Compte non connecté'}</small></div></div>
+          </div>
+          ${soc.ig ? `<div class="seg" id="socIgType"><button data-igt="feed" class="${!soc.story ? 'on' : ''}">${m && m.type === 'video' ? 'Reel' : 'Publication'}</button><button data-igt="story" class="${soc.story ? 'on' : ''}">Story (24 h)</button></div>` : ''}
+        </div>
+        ${isImg ? `<div class="step"><b><i>3</i>Format de la photo</b>
+          <div class="seg" id="socFmt">${Object.entries(FORMATS).map(([k, f]) => `<button data-fmt="${k}" class="${soc.format === k ? 'on' : ''}">${f[0]}</button>`).join('')}</div>
+          ${soc.format !== 'original' ? `<div class="seg" id="socFit"><button data-fit="cover" class="${soc.fit === 'cover' ? 'on' : ''}">Remplir (rogner)</button><button data-fit="contain" class="${soc.fit === 'contain' ? 'on' : ''}">Tout montrer (fond flou)</button></div>` : ''}
+          <label class="subt" style="margin:0;display:flex;gap:8px;align-items:center"><input type="checkbox" id="socLogo" ${soc.logo ? 'checked' : ''} ${state.settings.watermark.file ? '' : 'disabled'}> Ajouter mon logo en bas à droite ${state.settings.watermark.file ? '' : '(choisis un logo dans Habillage › Filigrane)'}</label>
+        </div>` : ''}
+        <div class="step"><b><i>${isImg ? 4 : 3}</i>Texte</b>
+          <div class="grid2"><label class="field">Sujet<input id="socSubject" value="${esc(soc.subject || (m ? m.name : ''))}" placeholder="Ex. : galette des rois frangipane"></label>
+            <label class="field">Détails à inclure<input id="socDetails" value="${esc(soc.details)}" placeholder="Ex. : 24,90 $, en précommande jusqu’au 5 janvier"></label></div>
+          <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="socAi">✨ Rédiger avec l’IA</button><span class="subt" style="margin:0">Ton : <select id="socTone">${['chaleureux et gourmand', 'élégant et raffiné', 'enjoué et familier', 'informatif et sobre'].map(t => `<option ${state.social.tone === t ? 'selected' : ''}>${t}</option>`).join('')}</select></span><span class="subt" id="socAiSt" style="margin:0"></span></div>
+          <div class="capbox"><textarea id="socCap" placeholder="Écris ta légende, ou clique sur « Rédiger avec l’IA »">${esc(soc.caption)}</textarea></div>
+          <div class="capinfo" id="socCapInfo"></div>
+        </div>
+        <div class="step"><b><i>${isImg ? 5 : 4}</i>Quand</b>
+          <div class="seg" id="socWhen"><button data-wm="now" class="${soc.mode === 'now' ? 'on' : ''}">Maintenant</button><button data-wm="later" class="${soc.mode === 'later' ? 'on' : ''}">Programmer</button></div>
+          ${soc.mode === 'later' ? `<input type="datetime-local" id="socAt" value="${esc(soc.when)}" style="max-width:260px" aria-label="Date et heure de publication">
+            <div class="subt" style="margin:0">Facebook garde la publication et la met en ligne à l’heure dite, même si ton PC est éteint. Pour Instagram, <b>O Display Manager doit être ouvert</b> à ce moment-là (sur ce PC ou celui de la boutique).</div>` : ''}
+        </div>
+        <div id="socWarn">${w.map(x => `<div class="note" style="margin-bottom:6px">⚠ ${esc(x)}</div>`).join('')}</div>
+        <div class="row" style="gap:10px"><button class="btn primary" id="socGo" ${w.length || soc.busy || !ready ? 'disabled' : ''}>${soc.mode === 'later' ? 'Programmer la publication' : 'Publier maintenant'}</button><span class="subt" id="socSt" style="margin:0"></span></div>
+      </div>
+      <div class="phone"><div class="ph-tabs"><button data-pv="ig" class="${soc.prev === 'ig' ? 'on' : ''}">Instagram</button><button data-pv="fb" class="${soc.prev === 'fb' ? 'on' : ''}">Facebook</button></div>
+        <div class="ph-h">${soc.prev === 'ig' ? (pg && pg.ig && pg.ig.pic ? `<img src="${esc(pg.ig.pic)}" alt="">` : '<span class="av"></span>') + (pg && pg.ig ? esc(pg.ig.username) : 'odelices') : (pg && pg.pic ? `<img src="${esc(pg.pic)}" alt="">` : '<span class="av" style="background:#1877F2"></span>') + (pg ? esc(pg.name) : 'Ô Délices')}</div>
+        ${soc.prev === 'fb' ? `<div class="ph-t" id="pvCapTop"></div>` : ''}<div class="ph-m" id="pvMedia"></div>${soc.prev === 'ig' ? `<div class="ph-t" id="pvCap"></div>` : ''}
+      </div></div>`;
+    fillAll($('#socPick')); socCapInfo(); socPreview();
+  }
+  function socCapInfo() {
+    const t = soc.caption, el = $('#socCapInfo'); if (!el) return;
+    const tags = hashCount(t);
+    el.innerHTML = `<span class="${t.length > IG_MAX && soc.ig ? 'bad' : ''}">${t.length} / ${soc.ig ? IG_MAX : FB_MAX} caractères</span><span class="${tags > IG_TAGS && soc.ig ? 'bad' : ''}">${tags} hashtag${tags > 1 ? 's' : ''}${soc.ig ? ' / ' + IG_TAGS : ''}</span>`;
+    const c1 = $('#pvCap'), c2 = $('#pvCapTop'); const html = esc(t).replace(/(#[\p{L}\p{N}_]+)/gu, '<span style="color:#00376B">$1</span>');
+    if (c1) c1.innerHTML = (soc.story ? '' : `<b>${esc((pageConf() && pageConf().ig && pageConf().ig.username) || 'odelices')}</b> `) + (soc.story ? '<i style="color:#888">Les stories n’ont pas de légende.</i>' : html);
+    if (c2) c2.innerHTML = html;
+  }
+  let pvTimer = null;
+  function socPreview() {
+    clearTimeout(pvTimer);
+    pvTimer = setTimeout(async () => {
+      const box = $('#pvMedia'); if (!box) return; const m = socMedia();
+      if (!m) { box.innerHTML = '<div style="color:#999;padding:40px 10px;font-size:13px;text-align:center;background:#f4f4f6;width:100%">Publication texte seul (Facebook)</div>'; return; }
+      const fmt = soc.prev === 'ig' && soc.format === 'original' ? 'portrait' : soc.format, key = [m.id, fmt, soc.fit, soc.logo, JSON.stringify(m.edits || {})].join('|');
+      if (m.type === 'video') { const u = await thumbUrl(m.file); box.innerHTML = `<video src="${u}" muted loop autoplay playsinline></video>`; return; }
+      if (key !== soc.prevKey || !soc.preview) { soc.prevKey = key; const f = await prepImage(m, fmt, soc.fit, soc.logo); if (soc.preview) URL.revokeObjectURL(soc.preview); soc.preview = URL.createObjectURL(f); }
+      if ($('#pvMedia')) $('#pvMedia').innerHTML = `<img src="${soc.preview}" alt="Aperçu">`;
+    }, 120);
+  }
+  $('#socBody').addEventListener('input', e => {
+    if (e.target.id === 'socCap') { soc.caption = e.target.value; socCapInfo(); socWarnRefresh(); }
+    if (e.target.id === 'socSubject') soc.subject = e.target.value;
+    if (e.target.id === 'socDetails') soc.details = e.target.value;
+    if (e.target.id === 'socAt') { soc.when = e.target.value; socWarnRefresh(); }
+  });
+  $('#socBody').addEventListener('change', e => {
+    if (e.target.id === 'socLogo') { soc.logo = e.target.checked; socPreview(); }
+    if (e.target.id === 'socTone') { state.social.tone = e.target.value; flushConfig().catch(() => {}); }
+  });
+  function socWarnRefresh() { const w = socWarnings(), el = $('#socWarn'); if (!el) return; el.innerHTML = w.map(x => `<div class="note" style="margin-bottom:6px">⚠ ${esc(x)}</div>`).join(''); const b = $('#socGo'); if (b) b.disabled = !!(w.length || soc.busy || !(META.connected() && pageConf())); }
+  $('#socBody').addEventListener('click', async e => {
+    const t = e.target.closest('button, [data-net]'); if (!t) return;
+    if (view.stab && view.stab !== 'compose') return;
+    const d = t.dataset;
+    if (d.sf) { if (d.sf === 'none') soc.ref = null; else soc.filter = d.sf; return socCompose(); }
+    if (d.sp) { soc.ref = d.sp; soc.subject = ''; const m = socMedia(); if (m && m.type === 'video') soc.format = 'original'; else if (soc.format === 'original') soc.format = 'portrait'; return socCompose(); }
+    if (d.net) { if (t.classList.contains('dis')) return; if (d.net === 'fb') soc.fb = !soc.fb; else soc.ig = !soc.ig; return socCompose(); }
+    if (d.igt) { soc.story = d.igt === 'story'; if (soc.story && socMedia() && socMedia().type === 'image') soc.format = 'story'; return socCompose(); }
+    if (d.fmt) { soc.format = d.fmt; return socCompose(); }
+    if (d.fit) { soc.fit = d.fit; return socCompose(); }
+    if (d.wm) { soc.mode = d.wm; if (d.wm === 'later' && !soc.when) { const x = new Date(Date.now() + 86400000); x.setHours(11, 0, 0, 0); soc.when = new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); } return socCompose(); }
+    if (d.pv) { soc.prev = d.pv; return socCompose(); }
+    if (t.id === 'socAi') {
+      const st = $('#socAiSt'); st.textContent = 'L’IA rédige…'; t.disabled = true;
+      try {
+        const subject = ($('#socSubject').value || (socMedia() || {}).name || 'nos produits du jour').trim();
+        soc.caption = await AI.writePost(subject, { network: soc.fb && soc.ig ? 'both' : soc.ig ? 'instagram' : 'facebook', tone: state.social.tone, details: $('#socDetails').value.trim() + (state.social.city ? ' Ville : ' + state.social.city : ''), shop: state.settings.storeName });
+        $('#socCap').value = soc.caption; st.textContent = ''; socCapInfo(); socWarnRefresh();
+      } catch (er) { st.textContent = '⚠ ' + er.message; } finally { t.disabled = false; }
+      return;
+    }
+    if (t.id === 'socGo') return socPublish();
+  });
+  // Publication (ou programmation) : un enregistrement dans l'historique, un statut par réseau
+  async function socPublish() {
+    const w = socWarnings(); if (w.length) return toast(w[0]);
+    const m = socMedia(), pg = pageConf(); if (!pg) return toast('Connecte d’abord ta page Facebook');
+    const when = soc.mode === 'later' ? new Date(soc.when).getTime() : 0;
+    const post = { id: uid(), createdAt: new Date().toISOString(), when: when ? new Date(when).toISOString() : '', pageId: pg.id, ref: m ? m.id : null, name: m ? m.name : '', kind: m ? m.type : 'text',
+      format: m && m.type === 'image' ? soc.format : '', fit: soc.fit, logo: soc.logo, story: soc.story, caption: soc.caption, nets: {} };
+    if (soc.fb) post.nets.facebook = { status: 'en cours' };
+    if (soc.ig) post.nets.instagram = { status: when ? 'programmé' : 'en cours' };
+    state.social.posts.push(post); soc.busy = true; socWarnRefresh();
+    const st = m2 => { const el = $('#socSt'); if (el) el.textContent = m2; };
+    try {
+      st('Connexion à Facebook…');
+      const page = await META.page(pg.id, true);
+      if (post.nets.facebook) await runNet(post, 'facebook', page, st, when);
+      if (post.nets.instagram && !when) await runNet(post, 'instagram', page, st);
+    } catch (er) { Object.values(post.nets).forEach(n => { if (n.status === 'en cours') { n.status = 'échec'; n.err = er.message; } }); }
+    soc.busy = false;
+    const ok = Object.values(post.nets).every(n => n.status !== 'échec');
+    await save(ok ? (when ? 'Publication programmée' : 'Publication en ligne') : 'Publication : il y a eu un problème');
+    if (ok) { soc.caption = ''; soc.subject = ''; soc.details = ''; soc.mode = 'now'; }
+    go({ type: 'social', stab: 'posts' });
+  }
+  async function postFile(post, net) {
+    const m = libItem(post.ref); if (!m) throw new Error('Média introuvable dans la bibliothèque');
+    if (m.type === 'image') { const fmt = post.format === 'original' && net === 'instagram' ? 'portrait' : (post.story && net === 'instagram' ? 'story' : post.format); return prepImage(m, fmt, post.fit, post.logo); }
+    const f = await libFile(m.file); return new File([f], m.file, { type: f.type || 'video/mp4' });
+  }
+  async function runNet(post, net, page, st, when) {
+    const n = post.nets[net];
+    try {
+      n.status = 'en cours';
+      const file = post.ref ? await postFile(post, net) : null;
+      st && st(net === 'facebook' ? 'Envoi vers Facebook…' : 'Envoi vers Instagram…');
+      const r = net === 'facebook' ? await META.publishFacebook(page, { file, kind: post.kind, caption: post.caption, when })
+        : await META.publishInstagram(page, { file, kind: post.kind, caption: post.caption, story: post.story }, st);
+      Object.assign(n, { status: when ? 'programmé' : 'publié', id: r.id, url: r.url, at: new Date().toISOString(), err: '' });
+    } catch (er) { Object.assign(n, { status: 'échec', err: er.message }); }
+  }
+  // Instagram programmé : publié par l'application quand l'heure arrive (si elle est ouverte)
+  let socTicking = false;
+  setInterval(async () => {
+    if (!state || socTicking || !META.conf().token) return;
+    const due = state.social.posts.filter(p => p.nets.instagram && p.nets.instagram.status === 'programmé' && p.when && new Date(p.when).getTime() <= Date.now());
+    if (!due.length) return; socTicking = true;
+    for (const p of due) {
+      try { const page = await META.page(p.pageId, false); await runNet(p, 'instagram', page); }
+      catch (er) { Object.assign(p.nets.instagram, { status: 'échec', err: er.message }); }
+      toast(p.nets.instagram.status === 'publié' ? 'Publication Instagram programmée : en ligne' : 'Publication Instagram programmée : échec (voir Publications)');
+    }
+    socTicking = false; save();
+  }, 30000);
+  // ---------- Publications
+  const ST_CLS = { 'publié': 'ok', 'programmé': 'wait', 'en cours': 'wait', 'échec': 'err', 'annulé': '' };
+  function socPosts() {
+    const posts = state.social.posts.slice().reverse();
+    $('#socBody').innerHTML = posts.length ? `<div class="posts">${posts.map(p => {
+      const nets = Object.entries(p.nets).map(([k, n]) => `<span class="st ${ST_CLS[n.status] || ''}" title="${esc(n.err || '')}">${k === 'facebook' ? 'Facebook' : 'Instagram' + (p.story ? ' story' : '')} · ${esc(n.status)}${n.url ? ` <a class="link" href="${esc(n.url)}" target="_blank" rel="noopener">voir ›</a>` : ''}</span>`).join('');
+      const errs = Object.values(p.nets).filter(n => n.status === 'échec' && n.err).map(n => esc(n.err)).join(' · ');
+      const canRetry = Object.values(p.nets).some(n => n.status === 'échec'), canCancel = Object.values(p.nets).some(n => n.status === 'programmé');
+      return `<div class="post"><div class="art" ${p.ref ? `data-ref="${esc(p.ref)}" data-nobadge="1"` : ''}>${p.ref ? '' : '<span style="display:flex;height:100%;align-items:center;justify-content:center;color:var(--faint)">Aa</span>'}</div>
+        <div class="tx"><b>${p.when ? 'Programmée pour le ' + new Date(p.when).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : new Date(p.createdAt).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}</b>${p.name ? ' · ' + esc(p.name) : ''}
+          <p>${esc(p.caption || '(sans texte)')}</p>${nets}${errs ? `<div class="subt" style="margin:6px 0 0;color:#D93A2B">${errs}</div>` : ''}</div>
+        <div class="row" style="gap:6px">${canRetry ? `<button class="btn" data-pr="${esc(p.id)}">Réessayer</button>` : ''}${canCancel ? `<button class="btn" data-pc="${esc(p.id)}">Annuler</button>` : ''}<button class="btn" data-pd="${esc(p.id)}" title="Retirer de l’historique (ne supprime rien sur les réseaux)">Retirer</button></div></div>`; }).join('')}</div>`
+      : '<div class="empty-note" style="padding:40px">Aucune publication pour l’instant. Va dans <b>Publier</b> pour créer la première.</div>';
+    fillAll($('#socBody'));
+  }
+  $('#socBody').addEventListener('click', async e => {
+    const b = e.target.closest('[data-pr], [data-pc], [data-pd]'); if (!b || view.stab !== 'posts') return;
+    const p = state.social.posts.find(x => x.id === (b.dataset.pr || b.dataset.pc || b.dataset.pd)); if (!p) return;
+    if (b.dataset.pd) { state.social.posts = state.social.posts.filter(x => x !== p); return save('Retirée de l’historique'); }
+    try {
+      const page = await META.page(p.pageId, true);
+      if (b.dataset.pr) {
+        const when = p.when && new Date(p.when).getTime() > Date.now() + 10 * 60000 ? new Date(p.when).getTime() : 0;
+        for (const net of Object.keys(p.nets)) if (p.nets[net].status === 'échec') { if (net === 'instagram' && when) p.nets[net].status = 'programmé'; else await runNet(p, net, page, null, net === 'facebook' ? when : 0); }
+        return save('Nouvelle tentative terminée');
+      }
+      if (b.dataset.pc) {
+        if (p.nets.facebook && p.nets.facebook.status === 'programmé' && p.nets.facebook.id) { try { await fetch(`https://graph.facebook.com/${META.V}/${p.nets.facebook.id}?access_token=${encodeURIComponent(page.token)}`, { method: 'DELETE' }); } catch {} p.nets.facebook.status = 'annulé'; }
+        if (p.nets.instagram && p.nets.instagram.status === 'programmé') p.nets.instagram.status = 'annulé';
+        return save('Publication programmée annulée');
+      }
+    } catch (er) { toast(er.message); }
+  });
+  // ---------- Comptes
+  async function socAccounts() {
+    const c = META.conf(), pages = c.pages || [], on = META.connected();
+    const origin = location.origin, host = location.hostname;
+    $('#socBody').innerHTML = `
+      <div class="step"><b>${on ? '✓ Connecté à Facebook' : 'Connexion à Facebook et Instagram'}</b>
+        ${on ? `<div class="subt" style="margin:0">Connexion valable encore ${META.daysLeft()} jour${META.daysLeft() > 1 ? 's' : ''}${c.secret ? '' : ' (sans clé secrète, elle ne dure qu’environ 1 à 2 heures : renseigne-la ci-dessous pour 60 jours)'}.</div>` : ''}
+        <div class="row" style="gap:8px"><button class="btn primary" id="mtLogin" ${c.appId ? '' : 'disabled'}>${on ? 'Se reconnecter / rafraîchir' : 'Se connecter à Facebook'}</button>${on ? '<button class="btn" id="mtLogout">Se déconnecter</button>' : ''}</div>
+        <div class="subt" id="mtSt" style="margin:0"></div>
+      </div>
+      ${pages.length ? `<div class="step"><b>Page utilisée pour publier</b>${pages.map(p => `<div class="pagecard ${(state.social.pageId || pages[0].id) === p.id ? 'on' : ''}" data-page="${esc(p.id)}">${p.pic ? `<img src="${esc(p.pic)}" alt="">` : '<img alt="">'}<div><b>${esc(p.name)}</b><div class="subt" style="margin:0">${p.ig ? 'Instagram : @' + esc(p.ig.username) : 'Aucun compte Instagram professionnel relié'}</div></div></div>`).join('')}
+        <div class="subt" id="mtQuota" style="margin:0"></div></div>` : ''}
+      <div class="step"><b>Réglages de l’application Meta</b>
+        <div class="grid2"><label class="field">Identifiant de l’application (App ID)<input id="mtApp" value="${esc(c.appId || '')}" placeholder="Ex. : 1234567890123456"></label>
+          <label class="field">Clé secrète (facultative, reste sur ce PC)<input id="mtSecret" type="password" value="${esc(c.secret || '')}" placeholder="Pour une connexion de 60 jours" autocomplete="off"></label></div>
+        <div class="grid2"><label class="field">Ville (pour les hashtags)<input id="mtCity" value="${esc(state.social.city)}" placeholder="Ex. : Melbourne FL"></label><div></div></div>
+        <div><button class="btn primary" id="mtSave">Enregistrer</button></div>
+      </div>
+      <div class="step guide"><b>Première configuration (une seule fois, environ 10 minutes)</b>
+        <ol>
+          <li><b>Instagram professionnel</b> : dans l’app Instagram › Paramètres › Type de compte, passe en compte <b>Professionnel</b> (Entreprise), puis relie-le à ta page Facebook O Délices (Paramètres › Centre de comptes).</li>
+          <li>Va sur <a class="link" href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> › <b>Créer une app</b> › cas d’usage « Autre » › type <b>Entreprise</b>. Nomme-la « O Display Manager ».</li>
+          <li>Ajoute le produit <b>Facebook Login for Business</b>. Dans ses paramètres, active « Connexion avec le SDK JavaScript » et ajoute <code>${esc(host)}</code> aux domaines autorisés, et <code>${esc(origin)}/</code> aux URI de redirection valides.</li>
+          <li>Dans Paramètres de l’app › Général, ajoute le domaine <code>${esc(host)}</code>, puis copie l’<b>ID de l’app</b> ici. La <b>clé secrète</b> est facultative : elle permet de rester connecté 60 jours au lieu de 1 à 2 heures. Ne la colle pas dans notre discussion.</li>
+          <li>Clique sur <b>Se connecter à Facebook</b>, coche ta page et ton compte Instagram, et accepte les autorisations demandées. Tant que l’app est en mode développement, elle fonctionne pour toi (administrateur) sans validation par Meta.</li>
+        </ol>
+      </div>`;
+    if (on && pages.length) { try { const pg = await META.page(state.social.pageId || pages[0].id, false); if (pg.ig) { const q = await META.limit(pg); if (q && $('#mtQuota')) $('#mtQuota').textContent = `Instagram : ${q.used} publication${q.used > 1 ? 's' : ''} sur ${q.max} autorisées ces dernières 24 h.`; } } catch {} }
+  }
+  $('#socBody').addEventListener('click', async e => {
+    if (view.stab !== 'accounts') return;
+    const t = e.target.closest('button, [data-page]'); if (!t) return;
+    if (t.dataset.page) { state.social.pageId = t.dataset.page; return save('Page sélectionnée'); }
+    if (t.id === 'mtSave') { META.setConf({ ...META.conf(), appId: $('#mtApp').value.trim().replace(/\D/g, ''), secret: $('#mtSecret').value.trim() }); META.reset(); state.social.city = $('#mtCity').value.trim(); return save('Réglages Meta enregistrés'); }
+    if (t.id === 'mtLogout') { META.logout(); toast('Déconnecté de Facebook'); return render(); }
+    if (t.id === 'mtLogin') {
+      const st = $('#mtSt'); st.textContent = 'Ouverture de la fenêtre Facebook…';
+      try { await META.login(); const l = await META.pages(false); if (!state.social.pageId && l[0]) state.social.pageId = l[0].id; await save(l.length ? 'Connecté : ' + l.length + ' page' + (l.length > 1 ? 's' : '') + ' trouvée' + (l.length > 1 ? 's' : '') : 'Connecté, mais aucune page trouvée'); }
+      catch (er) { st.textContent = '⚠ ' + er.message; }
+    }
+  });
+
   // ---------- Dépenses IA ----------
   const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   AI.onUsage = (p, use, cost) => {
@@ -158,11 +523,11 @@ const Admin = (() => {
   // ---------- Navigation ----------
   // Rubriques du menu (un clic = une page) et onglets à l'intérieur des pages
   const SETTINGS_SEC = { waiting: 'habillage' };
-  const secOf = v => ({ live: 'ecrans', screen: 'ecrans', planning: 'planning', library: 'medias', effects: 'medias', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage' })[v.type] || (v.type === 'settings' ? SETTINGS_SEC[v.tab] || 'parametres' : 'ecrans');
-  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, habillage: { type: 'settings', tab: 'waiting' }, parametres: { type: 'settings', tab: 'output' } };
-  const SEC_NAME = { ecrans: 'Écrans', planning: 'Planification', medias: 'Médias', playlists: 'Playlists', habillage: 'Habillage', parametres: 'Paramètres' };
+  const secOf = v => ({ live: 'ecrans', screen: 'ecrans', planning: 'planning', library: 'medias', inbox: 'medias', effects: 'medias', social: 'social', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage' })[v.type] || (v.type === 'settings' ? SETTINGS_SEC[v.tab] || 'parametres' : 'ecrans');
+  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, social: { type: 'social', stab: 'compose' }, habillage: { type: 'settings', tab: 'waiting' }, parametres: { type: 'settings', tab: 'output' } };
+  const SEC_NAME = { ecrans: 'Écrans', planning: 'Planification', medias: 'Médias', playlists: 'Playlists', social: 'Réseaux sociaux', habillage: 'Habillage', parametres: 'Paramètres' };
   const TABS = {
-    medias: [['Bibliothèque', { type: 'library' }], ['Atelier de retouche', { type: 'effects' }]],
+    medias: [['Bibliothèque', { type: 'library' }], ['Arrivées du téléphone', { type: 'inbox' }], ['Atelier de retouche', { type: 'effects' }]],
     habillage: [['Écran d’attente', { type: 'settings', tab: 'waiting' }], ['Filigrane', { type: 'watermark' }]],
   };
   const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab);
@@ -176,7 +541,7 @@ const Admin = (() => {
   }
   document.addEventListener('click', e => { const b = e.target.closest('.tabs [data-tabi]'); if (!b) return; const t = TABS[secOf(view)][+b.dataset.tabi]; if (t) go({ ...t[1] }); });
   // Historique de navigation : boutons Précédent / Suivant, Alt+← / Alt+→, boutons latéraux de la souris
-  const navKey = v => [v.type, v.type === 'settings' ? v.tab : '', ['screen', 'playlist'].includes(v.type) ? v.id : '', v.type === 'effects' ? v.fxId || '' : ''].join('|');
+  const navKey = v => [v.type, v.type === 'settings' ? v.tab : '', ['screen', 'playlist'].includes(v.type) ? v.id : '', v.type === 'effects' ? v.fxId || '' : '', v.type === 'social' ? v.stab : ''].join('|');
   let navPos = 0, navMax = 0;
   function go(v, fromHistory) {
     if (view.type === 'effects' && v.type && v.type !== 'effects') FX.leave();
@@ -186,7 +551,7 @@ const Admin = (() => {
     render();
     const after = navKey(view);
     if (!fromHistory && after !== before) {
-      const snap = { type: view.type, id: view.id, tab: view.tab, fxId: view.fxId };
+      const snap = { type: view.type, id: view.id, tab: view.tab, fxId: view.fxId, stab: view.stab };
       if (history.state && history.state.odm) { navPos++; navMax = navPos; history.pushState({ odm: snap, pos: navPos }, ''); }
       else { navPos = navMax = 0; history.replaceState({ odm: snap, pos: 0 }, ''); }
     }
@@ -230,11 +595,11 @@ const Admin = (() => {
   })();
   // Menu : la page s'ouvre dès l'appui (pas d'attente du relâchement), le clavier reste géré par « click »
   // Sous-rubriques de Paramètres, directement dans le menu
-  function goSet(btn) { go({ type: 'settings', tab: btn.dataset.setTab }); }
+  function goSet(btn) { if (btn.dataset.socTab) return go({ type: 'social', stab: btn.dataset.socTab }); go({ type: 'settings', tab: btn.dataset.setTab }); }
   function goSec(btn) { const sec = btn.dataset.sec; if (secOf(view) === sec && TABS[sec]) return; go({ ...SEC_HOME[sec], id: null }); }
   const side = document.querySelector('.side');
-  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec], .subitem[data-set-tab]'); if (!b) return; b._pd = Date.now(); b.dataset.setTab ? goSet(b) : goSec(b); });
-  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec], .subitem[data-set-tab]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } b.dataset.setTab ? goSet(b) : goSec(b); });
+  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec], .subitem[data-set-tab], .subitem[data-soc-tab]'); if (!b) return; b._pd = Date.now(); (b.dataset.setTab || b.dataset.socTab) ? goSet(b) : goSec(b); });
+  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec], .subitem[data-set-tab], .subitem[data-soc-tab]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } (b.dataset.setTab || b.dataset.socTab) ? goSet(b) : goSec(b); });
   let brandKey = null, favKey = null;
   async function renderBrand() {
     const b = state.settings.branding, dark = document.documentElement.dataset.theme === 'dark';
@@ -260,10 +625,11 @@ const Admin = (() => {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderThemeSw());
   function renderSide() {
     renderBrand(); renderThemeSw();
+    document.querySelectorAll('#socSub .subitem').forEach(b => { const on = view.type === 'social' && b.dataset.socTab === (view.stab || 'compose'); if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
     document.querySelectorAll('#setSub .subitem').forEach(b => { const on = view.type === 'settings' && b.dataset.setTab === view.tab; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
     const cur = secOf(view); document.querySelectorAll('#menu .item').forEach(b => { const on = b.dataset.sec === cur; if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
     const nLive = state.screens.filter(s => liveOf(s.id)).length;
-    const cc = { ecrans: nLive ? '' : state.screens.length, planning: '', medias: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
+    const cc = { ecrans: nLive ? '' : state.screens.length, planning: '', social: (state.social && state.social.posts || []).filter(p => Object.values(p.nets || {}).some(n => n.status === 'programmé')).length || '', medias: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
     document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; if (el.textContent !== String(cc[k])) el.textContent = cc[k]; el.classList.toggle('live', k === 'ecrans' && nLive > 0); el.title = k === 'ecrans' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
   }
   $('#addScreen').onclick = () => {
@@ -323,11 +689,8 @@ const Admin = (() => {
     const h = new Date().getHours(), hello = h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour';
     const key = [logo, b.logoLarge, st.storeName, nLive, state.screens.length, state.playlists.length, state.library.length, date, hello].join('|');
     if (key === heroKey) return; heroKey = key;
-    let lg = '';
-    if (logo) { const u = await thumbUrl(logo); if (u) lg = `<img src="${u}" alt="">`; }
-    if (!lg) { const bi = LOGOS.get('large', 'builtin:medaillon'); lg = bi ? bi.svg() : ''; }
-    el.innerHTML = `<div class="lg">${lg}</div><div class="tx"><div class="hi">${hello} ! · ${date}</div>
-      <div class="tt">${esc(st.storeName || 'O Display Manager')}</div><div class="tg">Vos écrans, vos playlists et vos réseaux, au même endroit.</div>
+    el.innerHTML = `<div class="tx"><div class="hi">${hello} ! · ${date}</div>
+      <div class="tt">${esc(st.storeName || 'O Display Manager')}</div><div class="tg">Affichage dynamique · Playlists · Réseaux sociaux</div>
       <div class="stats"><span class="${nLive ? 'live' : ''}"><b>${nLive}</b> / ${state.screens.length} écran${state.screens.length > 1 ? 's' : ''} en direct</span><span><b>${state.playlists.length}</b> playlist${state.playlists.length > 1 ? 's' : ''}</span><span><b>${state.library.length}</b> média${state.library.length > 1 ? 's' : ''}</span></div></div>`;
   }
   function renderLive() {
@@ -824,6 +1187,7 @@ const Admin = (() => {
     if (!l) return; const nm = $('#lName').value.trim();
     if (nm && nm !== l.name) { l.name = nm.slice(0, 120); save('Nom enregistré'); }
   });
+  $('#lPublish').onclick = () => { const l = libEditing; $('#libDlg').close('cancel'); if (l) { soc.ref = l.id; go({ type: 'social', stab: 'compose' }); } };
   $('#lEdit').onclick = () => { const l = libEditing; $('#libDlg').close('cancel'); if (l) { view.fxId = l.id; go({ type: 'effects' }); } };
   // « Supprimer » retire de la bibliothèque, sans jamais effacer le fichier du disque
   $('#lDelete').onclick = async () => {
@@ -1449,7 +1813,7 @@ const Admin = (() => {
   function render() {
     if (!state || $('#app').hidden) return;
     renderSide();
-    ({ live: renderLive, screen: renderScreen, planning: renderPlanning, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
+    ({ live: renderLive, screen: renderScreen, planning: renderPlanning, inbox: renderInbox, social: renderSocial, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
     renderTabs();
   }
   function refreshLive() {
@@ -1502,8 +1866,8 @@ const Admin = (() => {
     state = await readConfig();
     await syncLibrary();
     if (state.format !== 3 || !state.updatedAt) await writeConfig();
-    // Nouveau style : le médaillon remplace le logo horizontal par défaut (une seule fois)
-    if (!lsGet('odm-brand-2')) { lsSet('odm-brand-2', '1'); if (state.settings.branding.logoLarge === 'builtin:horizontal') { state.settings.branding.logoLarge = 'builtin:medaillon'; await writeConfig(); } }
+    // Retour au logo rectangulaire si la version 8.0 l'avait remplacé par le médaillon
+    if (!lsGet('odm-brand-3')) { lsSet('odm-brand-3', '1'); if (state.settings.branding.logoLarge === 'builtin:medaillon' && lsGet('odm-brand-2')) { state.settings.branding.logoLarge = 'builtin:horizontal'; await writeConfig(); } }
     await loadDisplays(false);
     go({ type: 'live' }, true); navPos = navMax = 0; history.replaceState({ odm: { type: 'live' }, pos: 0 }, ''); paintNav();
     bus.postMessage({ type: 'state', state });

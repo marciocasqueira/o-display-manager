@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
   storeName: 'O Délices', defaultImageDuration: 10, transition: 'fade', transitionDuration: 1, sound: false, fallbackText: 'Bienvenue',
   watermark: { enabled: false, file: '', position: 'bottom-right', opacity: 0.85, size: 12, margin: 3 },
   fallback: { image: '', bg: '#000000', fit: 'contain', size: 40, showText: true, textColor: '#FFFFFF', textPos: 'bottom' },
-  branding: { logoLarge: 'builtin:medaillon', logoLargeDark: '', logoSmall: 'builtin:icone', bannerBg: 'none' },
+  branding: { logoLarge: 'builtin:horizontal', logoLargeDark: '', logoSmall: 'builtin:icone', bannerBg: 'none' },
 };
 
 const bus = 'BroadcastChannel' in window ? new BroadcastChannel('odm') : { postMessage() {}, addEventListener() {} };
@@ -235,7 +235,11 @@ function normalize(s) {
   // Dépenses IA : un total par jour, par fournisseur et par usage (léger, partagé entre les PC via le dossier)
   const aiUsage = (Array.isArray(s.aiUsage) ? s.aiUsage : []).filter(u => u && /^\d{4}-\d\d-\d\d$/.test(u.d) && ['anthropic', 'openai', 'google'].includes(u.p))
     .map(u => ({ d: u.d, p: u.p, u: String(u.u || 'Autres').slice(0, 40), n: Math.max(0, Math.round(+u.n || 0)), c: Math.max(0, +u.c || 0) })).slice(-3000);
-  return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens, hiddenFiles, aiUsage };
+  // Réseaux sociaux : historique et publications programmées (jamais de jeton ici)
+  const so = s.social && typeof s.social === 'object' ? s.social : {};
+  const social = { pageId: String(so.pageId || ''), inbox: String(so.inbox || 'O Display – À traiter'), city: String(so.city || '').slice(0, 60), tone: String(so.tone || 'chaleureux et gourmand').slice(0, 60),
+    posts: (Array.isArray(so.posts) ? so.posts : []).filter(p => p && p.id).slice(-500) };
+  return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens, hiddenFiles, aiUsage, social };
 }
 async function readConfig() {
   try { const f = await libFile(CONFIG); configStamp = f.lastModified; return normalize(JSON.parse(await f.text())); }

@@ -73,7 +73,21 @@ const MS = (() => {
   }
   async function download(acc, path) { const r = await graph(acc, `/me/drive/root:/${enc(path)}:/content`); if (!r.ok) throw new Error('OneDrive ' + r.status); return r.blob(); }
   async function list(acc, path) { const r = await graph(acc, `/me/drive/root:/${enc(path)}:/children?$top=999`); if (!r.ok) return []; return (await r.json()).value || []; }
-  return { cfg, setCfg, redirectUri, accounts, login, logout, upload, download, list, itemSize, quota };
+  // Dossier « À traiter » : photos et vidéos envoyées depuis le téléphone
+  async function ensureFolder(acc, name) {
+    const r = await graph(acc, `/me/drive/root:/${enc(name)}`); if (r.ok) return r.json();
+    const c = await graph(acc, '/me/drive/root/children', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }) });
+    if (!c.ok && c.status !== 409) throw new Error('OneDrive ' + c.status); return c.ok ? c.json() : null;
+  }
+  async function inbox(acc, name) {
+    const r = await graph(acc, `/me/drive/root:/${enc(name)}:/children?$top=999&$expand=thumbnails`);
+    if (r.status === 404) return null; if (!r.ok) throw new Error('OneDrive ' + r.status);
+    return ((await r.json()).value || []).filter(i => i.file);
+  }
+  // Les photos HEIC/HEIF de l'iPhone sont converties en JPG par OneDrive
+  async function fetchItem(acc, id, asJpg) { const r = await graph(acc, `/me/drive/items/${id}/content${asJpg ? '?format=jpg' : ''}`); if (!r.ok) throw new Error('OneDrive ' + r.status); return r.blob(); }
+  async function removeItem(acc, id) { const r = await graph(acc, `/me/drive/items/${id}`, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw new Error('OneDrive ' + r.status); }
+  return { cfg, setCfg, redirectUri, accounts, login, logout, upload, download, list, itemSize, quota, ensureFolder, inbox, fetchItem, removeItem };
 })();
 
 // ---------------------------------------------------------------------
@@ -277,7 +291,136 @@ const AI = (() => {
     if (onUsage) try { onUsage('google', 'Animation de photos', cost); } catch {}
     return { blob, seconds, cost };
   }
-  return { PROVIDERS, STYLES, MOTIONS, VIDEO_RATE, animate, PRICES, conf, setConf, get, ready, test, stylize, writeText, set onUsage(f) { onUsage = f; } };
+  // Légende de publication pour Facebook / Instagram
+  async function writePost(subject, o = {}) {
+    const ask = `Tu es le community manager de ${o.shop || 'une boulangerie-café française'}. Écris une légende ${o.network === 'instagram' ? 'Instagram' : o.network === 'facebook' ? 'Facebook' : 'pour Facebook et Instagram'} en français, ton ${o.tone || 'chaleureux et gourmand'}, pour : ${subject}.
+${o.details ? 'Informations à inclure : ' + o.details + '.\n' : ''}Règles : 2 à 4 phrases courtes, 2 ou 3 émojis bien choisis, une invitation à passer en boutique, puis une ligne de ${o.hashtags === false ? '0' : '5 à 8'} hashtags pertinents (dont la ville si elle est donnée). 600 caractères maximum. Réponds uniquement par la légende, sans guillemets ni commentaire.`;
+    if (ready('anthropic')) {
+      const p = get('anthropic');
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: anthropicHeaders(p.key), body: JSON.stringify({ model: p.model, max_tokens: 700, messages: [{ role: 'user', content: ask }] }) });
+      const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+      track('anthropic', 'Textes réseaux sociaux', p.model, j.usage);
+      return j.content.map(c => c.text || '').join('').trim();
+    }
+    if (ready('openai')) {
+      const p = get('openai');
+      const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + p.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: p.textModel || 'gpt-4o-mini', messages: [{ role: 'user', content: ask }] }) });
+      const j = await r.json(); if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+      track('openai', 'Textes réseaux sociaux', p.textModel || 'gpt-4o-mini', j.usage);
+      return j.choices[0].message.content.trim();
+    }
+    throw new Error('Ajoute une clé Anthropic ou OpenAI dans Paramètres › Intelligence artificielle');
+  }
+  return { PROVIDERS, STYLES, MOTIONS, writePost, VIDEO_RATE, animate, PRICES, conf, setConf, get, ready, test, stylize, writeText, set onUsage(f) { onUsage = f; } };
+})();
+
+// ---------------------------------------------------------------------
+//  Meta : publication sur une page Facebook et un compte Instagram professionnel
+//  (Facebook Login for Business, SDK JavaScript, API Graph). Les jetons restent sur cet ordinateur.
+// ---------------------------------------------------------------------
+const META = (() => {
+  const V = 'v25.0', G = 'https://graph.facebook.com/' + V + '/', GV = 'https://graph-video.facebook.com/' + V + '/';
+  const SCOPE = 'pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish';
+  const conf = () => jget('odm-meta', {});
+  const setConf = c => jset('odm-meta', c);
+  let sdkReady = null;
+  function sdk() {
+    const id = conf().appId; if (!id) return Promise.reject(new Error('Renseigne d’abord l’identifiant de ton application Meta (Réseaux sociaux › Comptes)'));
+    if (!sdkReady) sdkReady = loadScript('https://connect.facebook.net/fr_FR/sdk.js').then(() => { FB.init({ appId: id, version: V, cookie: false, xfbml: false }); });
+    return sdkReady;
+  }
+  const reset = () => { sdkReady = null; };
+  // Connexion (fenêtre Facebook) → jeton utilisateur, rendu durable (60 jours) si la clé secrète est renseignée
+  async function login() {
+    await sdk();
+    const r = await new Promise(res => FB.login(res, { scope: SCOPE, auth_type: 'rerequest', return_scopes: true }));
+    if (!r || !r.authResponse) throw new Error('Connexion à Facebook annulée');
+    let token = r.authResponse.accessToken, exp = Date.now() + (r.authResponse.expiresIn || 3600) * 1000;
+    const c = conf();
+    if (c.secret) {
+      try {
+        const x = await (await fetch(G + 'oauth/access_token?' + new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: c.appId, client_secret: c.secret, fb_exchange_token: token }))).json();
+        if (x.access_token) { token = x.access_token; exp = Date.now() + (x.expires_in || 60 * 86400) * 1000; }
+      } catch {}
+    }
+    setConf({ ...c, token, exp, granted: r.authResponse.grantedScopes || '' });
+    return token;
+  }
+  function logout() { const c = conf(); delete c.token; delete c.exp; delete c.pages; setConf(c); }
+  const connected = () => { const c = conf(); return !!(c.token && c.exp > Date.now() + 60000); };
+  const daysLeft = () => { const c = conf(); return c.exp ? Math.max(0, Math.floor((c.exp - Date.now()) / 86400000)) : 0; };
+  async function userToken(interactive = true) { if (connected()) return conf().token; if (!interactive) throw new Error('Connexion Facebook expirée : reconnecte-toi dans Réseaux sociaux › Comptes'); return login(); }
+  async function api(path, params = {}, method = 'GET', token, host = G) {
+    let url = host + path, opt = { method };
+    if (method === 'GET' || method === 'DELETE') url += '?' + new URLSearchParams({ ...params, access_token: token });
+    else { const fd = new FormData(); Object.entries({ ...params, access_token: token }).forEach(([k, v]) => { if (v !== undefined && v !== null) v instanceof Blob ? fd.append(k, v, v.name || 'media') : fd.append(k, String(v)); }); opt.body = fd; }
+    const r = await fetch(url, opt); const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error((j.error && (j.error.error_user_msg || j.error.message)) || 'Erreur Meta ' + r.status);
+    return j;
+  }
+  // Pages Facebook gérées + compte Instagram professionnel relié
+  async function pages(interactive = true) {
+    const t = await userToken(interactive);
+    const j = await api('me/accounts', { fields: 'id,name,access_token,picture{url},instagram_business_account{id,username,profile_picture_url}', limit: 50 }, 'GET', t);
+    const list = (j.data || []).map(p => ({ id: p.id, name: p.name, token: p.access_token, pic: p.picture && p.picture.data && p.picture.data.url, ig: p.instagram_business_account ? { id: p.instagram_business_account.id, username: p.instagram_business_account.username, pic: p.instagram_business_account.profile_picture_url } : null }));
+    setConf({ ...conf(), pages: list.map(p => ({ id: p.id, name: p.name, pic: p.pic, ig: p.ig })) });
+    return list;
+  }
+  async function page(id, interactive) { const l = await pages(interactive); const p = l.find(x => x.id === id) || l[0]; if (!p) throw new Error('Aucune page Facebook trouvée pour ce compte'); return p; }
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // ---- Facebook
+  async function publishFacebook(p, { file, kind, caption, when }) {
+    const sched = when ? { published: false, scheduled_publish_time: Math.floor(when / 1000) } : {};
+    let j;
+    if (kind === 'image') j = await api(p.id + '/photos', { source: file, caption, ...sched }, 'POST', p.token);
+    else if (kind === 'video') j = await api(p.id + '/videos', { source: file, description: caption, ...sched }, 'POST', p.token, GV);
+    else j = await api(p.id + '/feed', { message: caption, ...sched }, 'POST', p.token);
+    const postId = j.post_id || j.id; let url = '';
+    try { const q = await api(postId, { fields: 'permalink_url' }, 'GET', p.token); url = q.permalink_url || ''; } catch {}
+    return { id: postId, url: url || (kind === 'video' ? 'https://www.facebook.com/' + j.id : '') };
+  }
+  // ---- Instagram (les photos doivent être sur une adresse publique : on passe par une photo Facebook non publiée, supprimée ensuite)
+  async function container(p, id, onStatus) {
+    for (let i = 0; i < 120; i++) {
+      const s = await api(id, { fields: 'status_code,status' }, 'GET', p.token);
+      if (s.status_code === 'FINISHED' || s.status_code === 'PUBLISHED') return;
+      if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error('Instagram a refusé le média' + (s.status ? ' : ' + s.status : ''));
+      onStatus && onStatus('Instagram prépare le média…'); await wait(4000);
+    }
+    throw new Error('Instagram met trop de temps à préparer le média');
+  }
+  async function publishInstagram(p, { file, kind, caption, story }, onStatus) {
+    if (!p.ig) throw new Error('Aucun compte Instagram professionnel relié à la page « ' + p.name + ' »');
+    const ig = p.ig.id; let cont, temp = null;
+    if (kind === 'image') {
+      onStatus && onStatus('Préparation de la photo pour Instagram…');
+      const ph = await api(p.id + '/photos', { source: file, published: false, temporary: true }, 'POST', p.token); temp = ph.id;
+      const im = await api(ph.id, { fields: 'images' }, 'GET', p.token); const url = im.images && im.images[0] && im.images[0].source;
+      if (!url) throw new Error('Adresse temporaire de la photo introuvable');
+      cont = (await api(ig + '/media', story ? { image_url: url, media_type: 'STORIES' } : { image_url: url, caption }, 'POST', p.token)).id;
+    } else if (kind === 'video') {
+      const base = story ? { media_type: 'STORIES' } : { media_type: 'REELS', caption, share_to_feed: true };
+      onStatus && onStatus('Envoi de la vidéo à Instagram…');
+      try {
+        const c = await api(ig + '/media', { ...base, upload_type: 'resumable' }, 'POST', p.token);
+        const up = await fetch(c.uri, { method: 'POST', headers: { Authorization: 'OAuth ' + p.token, offset: '0', file_size: String(file.size) }, body: file });
+        if (!up.ok) throw new Error('rupload ' + up.status);
+        cont = c.id;
+      } catch (e) { // repli : vidéo Facebook non publiée, puis adresse publique de la vidéo
+        const v = await api(p.id + '/videos', { source: file, published: false }, 'POST', p.token, GV); temp = v.id;
+        let src = ''; for (let i = 0; i < 60 && !src; i++) { try { src = (await api(v.id, { fields: 'source' }, 'GET', p.token)).source || ''; } catch {} if (!src) await wait(5000); }
+        if (!src) throw new Error('La vidéo n’a pas pu être préparée pour Instagram');
+        cont = (await api(ig + '/media', { ...base, video_url: src }, 'POST', p.token)).id;
+      }
+    } else throw new Error('Instagram exige une photo ou une vidéo');
+    await container(p, cont, onStatus);
+    const pub = await api(ig + '/media_publish', { creation_id: cont }, 'POST', p.token);
+    if (temp) api(temp, {}, 'DELETE', p.token).catch(() => {});
+    let url = ''; try { url = (await api(pub.id, { fields: 'permalink' }, 'GET', p.token)).permalink || ''; } catch {}
+    return { id: pub.id, url };
+  }
+  async function limit(p) { try { const j = await api(p.ig.id + '/content_publishing_limit', { fields: 'quota_usage,config' }, 'GET', p.token); const d = (j.data || [])[0] || {}; return { used: d.quota_usage || 0, max: (d.config && d.config.quota_total) || 100 }; } catch { return null; } }
+  return { V, SCOPE, conf, setConf, reset, login, logout, connected, daysLeft, pages, page, publishFacebook, publishInstagram, limit };
 })();
 
 // ---------------------------------------------------------------------

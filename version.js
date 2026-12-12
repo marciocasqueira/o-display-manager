@@ -45,6 +45,9 @@ const EVENTS = [
   ['R', 'Paramètres : sous-rubriques dans le menu de gauche ; IA : dépenses en haut, clés par onglet'],
   ['R', 'Import : fichiers WebM toujours proposés dans la fenêtre de choix'],
   ['C', 'Nouvelle identité visuelle dans l’esprit d’Ô Délices Production'],
+  ['R', 'Identité propre à O Display : noir et or, logo rectangulaire, sans motifs'],
+  ['F', 'Médias : arrivées du téléphone via OneDrive (HEIC converti en JPG)'],
+  ['C', 'Réseaux sociaux : publier sur Facebook et Instagram'], ['F', 'Formats, logo, légende par l’IA, aperçu téléphone, programmation'], ['S', 'Publications'], ['S', 'Comptes'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

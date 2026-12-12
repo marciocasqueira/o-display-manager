@@ -34,13 +34,13 @@ const PALETTES = (() => {
     '--sel': id === 'oled' ? '#262626' : hsl(h, s * .45, 19), '--line': id === 'oled' ? '#1F1F1F' : hsl(h, s * .35, 17), '--ink': hsl(h, Math.min(s, 20) * .3, 96),
     '--sub': hsl(h, Math.min(s, 20) * .3, 64), '--faint': hsl(h, Math.min(s, 20) * .25, 55), '--card': hsl(h, s * .45, 11), '--sheet': hsl(h, s * .45, 11),
     '--blue': accent, '--blue-ink': ['oled', 'graphite', 'or', 'ambre', 'olive', 'mousse', 'acier', 'lagon', 'abysse', 'jade', 'foret', 'cafe', 'cuivre'].includes(id) ? '#000000' : '#FFFFFF' } }));
-  // Palette maison (par défaut), dans l'esprit d'Ô Délices Production : bleu pétrole, gris bleutés, accents dorés
-  light.unshift({ id: 'delices', name: 'Ô Délices', accent: '#2E6475', vars: {
-    '--bg': '#F2F5F7', '--side': '#EAEFF2', '--fill': '#E9EEF1', '--sel': '#DCE6EB', '--line': '#DDE4E8', '--ink': '#16252D', '--sub': '#5D6E78', '--faint': '#8A99A2',
-    '--card': '#FFFFFF', '--sheet': '#FFFFFF', '--blue': '#2E6475', '--blue-ink': '#FFFFFF', '--gold': '#B8892E', '--hero': 'linear-gradient(120deg,#E6EDF1,#F4F7F9)' } });
-  dark.unshift({ id: 'delices', name: 'Ô Délices', accent: '#5BB9CC', vars: {
-    '--bg': '#0C1216', '--side': '#141C22', '--fill': '#1A252C', '--sel': '#22323B', '--line': '#24323B', '--ink': '#EAF0F3', '--sub': '#9DADB6', '--faint': '#7B8C95',
-    '--card': '#162026', '--sheet': '#162026', '--blue': '#5BB9CC', '--blue-ink': '#08171C', '--gold': '#D9AE55', '--hero': 'linear-gradient(120deg,#183038,#132228)' } });
+  // Palette maison O Display (par défaut) : noir et or du logo, ivoire en clair
+  light.unshift({ id: 'odm', name: 'O Display (ivoire et or)', accent: '#9C7424', vars: {
+    '--bg': '#F7F5F0', '--side': '#EFEBE2', '--fill': '#ECE7DC', '--sel': '#E3DCCB', '--line': '#E4DDCF', '--ink': '#1C1A16', '--sub': '#6B6457', '--faint': '#968E80',
+    '--card': '#FFFFFF', '--sheet': '#FFFFFF', '--blue': '#9C7424', '--blue-ink': '#FFFFFF', '--gold': '#C9A04A' } });
+  dark.unshift({ id: 'odm', name: 'O Display (noir et or)', accent: '#D9AE55', vars: {
+    '--bg': '#0A0A0B', '--side': '#111112', '--fill': '#18181A', '--sel': '#24221E', '--line': '#26241F', '--ink': '#F3EEE4', '--sub': '#A69E8F', '--faint': '#7E776B',
+    '--card': '#151516', '--sheet': '#151516', '--blue': '#D9AE55', '--blue-ink': '#17120A', '--gold': '#D9AE55' } });
   return { light, dark };
 })();
 
@@ -48,14 +48,14 @@ const PALETTES = (() => {
 const Appearance = (() => {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
-  try { if (!localStorage.getItem('odm-style-2')) { localStorage.removeItem('odm-pal-light'); localStorage.removeItem('odm-pal-dark'); localStorage.setItem('odm-style-2', '1'); } } catch {}
+  try { if (!localStorage.getItem('odm-style-3')) { localStorage.removeItem('odm-pal-light'); localStorage.removeItem('odm-pal-dark'); localStorage.setItem('odm-style-3', '1'); } } catch {}
   function apply() {
     const mode = get('odm-theme', 'auto');
     const dark = mode === 'dark' || (mode === 'auto' && mq.matches);
     const pal = (dark ? PALETTES.dark : PALETTES.light).find(p => p.id === get(dark ? 'odm-pal-dark' : 'odm-pal-light', '')) || (dark ? PALETTES.dark[0] : PALETTES.light[0]);
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
-    ['--gold', '--hero'].forEach(k => root.style.removeProperty(k));
+    ['--gold'].forEach(k => root.style.removeProperty(k));
     Object.entries(pal.vars).forEach(([k, v]) => root.style.setProperty(k, v));
     // Thème forcé : on l'annonce au navigateur pour qu'il ne l'assombrisse/éclaircisse pas lui-même (mode sombre automatique d'Edge/Chrome)
     const forced = mode !== 'auto';
