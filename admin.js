@@ -195,11 +195,11 @@ const Admin = (() => {
     document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; if (el.textContent !== String(cc[k])) el.textContent = cc[k]; el.classList.toggle('live', k === 'ecrans' && nLive > 0); el.title = k === 'ecrans' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
   }
   $('#addScreen').onclick = () => {
-    const n = state.screens.length + 1;
+    const n = Math.max(0, ...state.screens.map(s => s.num || 0)) + 1;
     let id = 'ecran-' + n; while (state.screens.some(s => s.id === id)) id = 'ecran-' + uid().slice(0, 4);
-    state.screens.push({ id, name: 'Écran ' + n, playlistId: null, slots: [] });
-    save('Écran ajouté (aucune playlist créée) · donne-lui un nom');
-    go({ type: 'screen', id }); $('#scOptions').click(); setTimeout(() => { $('#scName').select(); }, 60);
+    state.screens.push({ id, num: n, name: 'Écran ' + n, playlistId: null, slots: [] });
+    save('Écran n° ' + n + ' ajouté · tape son nom');
+    go({ type: 'screen', id }); setTimeout(() => { $('#scTitle').focus(); $('#scTitle').select(); }, 60);
   };
   function newPlaylist() {
     const n = state.playlists.length + 1;
@@ -245,7 +245,7 @@ const Admin = (() => {
     const n = state.screens.filter(s => liveOf(s.id)).length;
     $('#liveSub').textContent = n ? `${n} écran${n > 1 ? 's' : ''} sur ${state.screens.length} en diffusion` : 'Aucun écran ouvert pour le moment';
     setHtml($('#liveGrid'), state.screens.map(sc => { const p = activePlaylist(sc); return `<div style="display:flex;flex-direction:column;gap:10px"><div data-hero="${esc(sc.id)}"></div>
-      <div class="between"><button class="link" data-view-screen="${esc(sc.id)}" style="color:var(--ink);font-weight:600;font-size:15px">${esc(sc.name)} ›</button><span class="subt" style="margin:0">${p ? 'Playlist « ' + esc(p.name) + ' »' : 'Aucune playlist'}</span></div></div>`; }).join(''));
+      <div class="between"><button class="link" data-view-screen="${esc(sc.id)}" style="color:var(--ink);font-weight:600;font-size:15px"><span class="numb">${sc.num}</span>${esc(sc.name)} ›</button><span class="subt" style="margin:0">${p ? 'Playlist « ' + esc(p.name) + ' »' : 'Aucune playlist'}</span></div></div>`; }).join(''));
     state.screens.forEach(sc => { const b = $('#liveGrid').querySelector(`[data-hero="${CSS.escape(sc.id)}"]`); if (b) patchHero(b, sc, true); });
   }
   $('#liveGrid').addEventListener('click', e => { const b = e.target.closest('[data-view-screen]'); if (b) go({ type: 'screen', id: b.dataset.viewScreen }); });
@@ -253,10 +253,13 @@ const Admin = (() => {
 
   // ---------- Page d'un écran ----------
   const curScreen = () => screenById(view.id) || state.screens[0];
+  // Renommer directement depuis le titre
+  $('#scTitle').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = curScreen().name; e.target.blur(); } });
+  $('#scTitle').addEventListener('change', () => { const sc = curScreen(), v = $('#scTitle').value.trim().slice(0, 60); if (!v) { $('#scTitle').value = sc.name; return; } if (v !== sc.name) { sc.name = v; save('Écran renommé : ' + v); } });
   function renderScreen() {
     const sc = curScreen(); if (!sc) return;
     view.id = sc.id;
-    $('#scTitle').textContent = sc.name;
+    $('#scNum').textContent = 'Écran n° ' + sc.num; if (document.activeElement !== $('#scTitle')) $('#scTitle').value = sc.name;
     const key = lsGet('odm-display-' + sc.id), d = key && displays.find(x => displayKey(x) === key);
     $('#scSub').textContent = [d ? displayName(d) : key ? key.split('@')[0] : 'Écran principal', cache ? (Cache.status.copying ? 'copie locale en cours' : 'copie locale à jour') : null].filter(Boolean).join(' · ');
     patchHero($('#scHero'), sc, false);
@@ -279,7 +282,7 @@ const Admin = (() => {
   $('#scEditPl').onclick = () => { const p = activePlaylist(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
   $('#scOpen').onclick = () => openScreen(curScreen().id);
   $('#scOptions').onclick = () => {
-    const sc = curScreen(); $('#scName').value = sc.name;
+    const sc = curScreen(); $('#scName').value = sc.name; $('#scNumIn').value = sc.num;
     const saved = lsGet('odm-display-' + sc.id) || '';
     const opts = ['<option value="">Écran principal / fenêtre actuelle</option>'].concat(displays.map(d => `<option value="${esc(displayKey(d))}">${esc(displayName(d))}</option>`));
     if (saved && !displays.some(d => displayKey(d) === saved)) opts.push(`<option value="${esc(saved)}">${esc(saved.split('@')[0])} (non détecté)</option>`);
@@ -290,6 +293,7 @@ const Admin = (() => {
   $('#scDlg').addEventListener('close', () => {
     if ($('#scDlg').returnValue !== 'save') return;
     const sc = curScreen(); sc.name = $('#scName').value.trim().slice(0, 60) || sc.name;
+    const wn = Math.round(+$('#scNumIn').value); if (wn > 0 && wn !== sc.num) { const other = state.screens.find(x => x !== sc && x.num === wn); if (other) other.num = sc.num; sc.num = wn; state.screens.sort((a, b) => a.num - b.num); }
     lsSet('odm-display-' + sc.id, $('#scDisplay').value || null);
     save('Écran enregistré');
   });
@@ -328,7 +332,7 @@ const Admin = (() => {
       const act = activePlaylist(sc), sl = activeSlot(sc), def = playlistOf(sc);
       const used = [...new Set([sc.playlistId, ...(sc.slots || []).map(x => x.playlistId)].filter(Boolean))].map(playlistById).filter(Boolean);
       return `<section class="plan" data-sc="${esc(sc.id)}">
-        <div class="ph"><b>${esc(sc.name)}</b>
+        <div class="ph"><b><span class="numb">${sc.num}</span>${esc(sc.name)}</b>
           <span class="nowpill" style="--pc:${act ? plColor(act.id) : '#8E8E93'}"><i></i>Maintenant : ${act ? esc(act.name) : 'aucune playlist'}${sl ? ' · créneau programmé' : def ? ' · par défaut' : ''}</span>
           <span style="flex:1"></span><button class="btn primary" data-add-slot="${esc(sc.id)}">＋ Ajouter un créneau</button></div>
         <div class="group"><div class="line"><div class="lbl">Playlist par défaut<small>Diffusée en dehors des créneaux programmés</small></div>

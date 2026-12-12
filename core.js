@@ -224,8 +224,13 @@ function normalize(s) {
   if (!playlists.length) playlists = [{ id: 'pl-1', name: 'Ma première playlist', items: [] }];
   if (!screens.length) screens = [{ id: 'ecran-1', name: 'Écran 1', playlistId: playlists[0].id }];
   const pIds = new Set(playlists.map(p => p.id));
-  screens = screens.map(sc => ({ id: sc.id, name: String(sc.name || 'Écran').slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null,
+  // Chaque écran a un numéro (fixe, unique) et un nom libre
+  const usedNums = new Set();
+  screens = screens.map(sc => { let n = Number.isInteger(sc.num) && sc.num > 0 && !usedNums.has(sc.num) ? sc.num : 0; if (n) usedNums.add(n); return { ...sc, num: n }; });
+  screens.forEach(sc => { if (!sc.num) { let n = 1; while (usedNums.has(n)) n++; sc.num = n; usedNums.add(n); } });
+  screens = screens.map(sc => ({ id: sc.id, num: sc.num, name: String(sc.name || ('Écran ' + sc.num)).slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null,
     slots: (Array.isArray(sc.slots) ? sc.slots : []).filter(sl => sl && pIds.has(sl.playlistId)).map(sl => ({ id: sl.id || uid(), playlistId: sl.playlistId, ...cleanSchedule(sl) })) }));
+  screens.sort((a, b) => a.num - b.num);
   const hiddenFiles = Array.isArray(s.hiddenFiles) ? [...new Set(s.hiddenFiles.filter(f => typeof f === 'string'))] : [];
   return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens, hiddenFiles };
 }

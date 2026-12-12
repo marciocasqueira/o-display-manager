@@ -396,6 +396,12 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
 .navbtns button:active:not(:disabled) { filter: brightness(.85); }
 .navbtns button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 900px) { .navbtns { left: auto; right: 12px; top: 30px; } }
+
+.scnum { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--blue); margin-bottom: 2px; }
+.titlein { font: inherit; color: inherit; letter-spacing: inherit; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 0 8px; margin-left: -9px; width: min(640px, 70vw); min-width: 0; }
+.titlein:hover { border-color: var(--line); }
+.titlein:focus { outline: none; border-color: var(--blue); background: var(--card); }
+.numb { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; background: var(--fill); color: var(--sub); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 8px; }
 </style>
 </head>
 <body>
@@ -451,7 +457,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
       <!-- Un écran -->
       <section class="view" id="v-screen" hidden>
         <div class="head">
-          <div><h1 id="scTitle"></h1><div class="subt" id="scSub"></div></div>
+          <div><div class="scnum" id="scNum"></div><h1><input id="scTitle" class="titlein" maxlength="60" placeholder="Nom de l’écran (ex. Vitrine)" aria-label="Nom de l’écran" title="Clique pour renommer"></h1><div class="subt" id="scSub"></div></div>
           <div class="row"><button class="btn" id="scOptions">Options</button><button class="btn primary" id="scOpen">Ouvrir l’écran</button></div>
         </div>
         <div id="scHero"></div>
@@ -622,7 +628,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
     <form method="dialog">
       <div class="sh-h"><b>Options de l’écran</b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
       <div class="sh-b">
-        <label class="field">Nom<input id="scName"></label>
+        <div class="grid2"><label class="field">Numéro<input type="number" id="scNumIn" min="1" max="999"></label><label class="field">Nom<input id="scName" maxlength="60" placeholder="ex. Vitrine, Comptoir, Salle"></label></div>
         <label class="field">Affiché sur (cet ordinateur)<select id="scDisplay"></select></label>
         <p class="subt" style="margin:0">Pour voir la liste des écrans branchés, clique sur « Détecter » dans Réglages.</p>
       </div>
