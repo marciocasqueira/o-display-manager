@@ -1036,6 +1036,14 @@ const Admin = (() => {
   }, 15000);
   setInterval(() => { if (lib && !$('#app').hidden) pollRemoteLive(); }, 5000);
 
+  $('#ver').textContent = 'v' + VERSION;
+  $('#ver').onclick = () => {
+    $('#verTitle').textContent = 'O Display Manager · version ' + VERSION;
+    const part = (t, list) => `<h3>${t} · ${list.length}</h3><ol>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+    $('#verBody').innerHTML = `<p class="subt" style="margin:0">Numérotation : catégories . sous-onglets . fonctionnalités . rectificatifs</p>` +
+      part('Catégories', HISTORY.categories) + part('Sous-onglets', HISTORY.subtabs) + part('Fonctionnalités', HISTORY.features) + part('Rectificatifs', HISTORY.fixes);
+    $('#verDlg').showModal();
+  };
   async function init() {
     $('#admin').hidden = false; $('#welcome').hidden = false;
     if (!('showDirectoryPicker' in window)) { $('#unsupported').hidden = false; $('#welcomeFirst').hidden = true; return; }

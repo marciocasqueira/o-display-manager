@@ -223,6 +223,10 @@
   .glow::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255,255,255,.12), transparent 70%); mix-blend-mode: screen; }
   @keyframes od-move { from { transform: var(--from); } to { transform: var(--to); } }
 
+  .ver { position: fixed; top: 8px; right: 12px; z-index: 50; border: 0; background: none; padding: 4px 6px; font-size: 11px; color: var(--faint); opacity: .55; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .ver:hover { opacity: 1; }
+  #verBody h3 { margin: 6px 0 4px; font-size: 14px; }
+  #verBody ol { margin: 0 0 8px; padding-left: 22px; color: var(--sub); columns: 2; column-gap: 28px; }
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 10px); background: rgba(29,29,31,.92); color: #fff; padding: 10px 16px; border-radius: 12px; opacity: 0; transition: .25s; z-index: 99; pointer-events: none; font-size: 13px; font-weight: 500; backdrop-filter: blur(20px); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
@@ -510,6 +514,13 @@
       <div class="sh-f"><button type="button" class="btn danger" id="lDelete" style="margin-right:auto">Supprimer</button><button type="button" class="btn" id="lEdit">Retoucher</button><button class="btn primary" value="save">Terminé</button></div>
     </form>
   </dialog>
+  <button class="ver" id="ver" aria-label="Version et historique"></button>
+  <dialog id="verDlg" style="width:min(680px,94vw)">
+    <form method="dialog">
+      <div class="sh-h"><b id="verTitle"></b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
+      <div class="sh-b" id="verBody" style="font-size:13px"></div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
 </div>
 
@@ -539,6 +550,7 @@
 <script src="schedule.js"></script>
 <script src="palettes.js"></script>
 <script src="logos.js"></script>
+<script src="version.js"></script>
 <script src="core.js"></script>
 <script src="connect.js"></script>
 <script src="screen.js"></script>
