@@ -434,6 +434,66 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
 .bars .bar:hover { filter: brightness(1.15); }
 .ubar { display: inline-block; height: 7px; border-radius: 4px; vertical-align: middle; }
 @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+
+/* =====================================================================
+   Style « Ô Délices » : bleu pétrole, cartes arrondies, titres à empattements
+   ===================================================================== */
+:root { --gold: #B8892E; --r: 20px; }
+body { background: var(--bg); }
+h1 { font-family: 'Playfair Display', Georgia, serif; font-weight: 700; letter-spacing: -.01em; font-size: 34px; }
+h2 { letter-spacing: -.01em; }
+.content { padding-top: 70px; }
+/* Menu latéral */
+.side { width: 300px; padding: 18px 16px; background: var(--side); border-right: 1px solid var(--line); }
+.brand.img { padding: 6px 18px 4px; }
+.brand.img svg, .brand.img img { max-height: 250px; filter: drop-shadow(0 8px 18px rgba(0,0,0,.25)); }
+.brandtx { text-align: center; padding: 6px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.brandtx .bn { font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-weight: 600; font-size: 20px; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; }
+.brandtx .badge { font-family: Inter, sans-serif; font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; color: var(--blue); border: 1.5px solid var(--blue); border-radius: 99px; padding: 1px 8px; }
+.brandtx .bs { font-size: 12.5px; color: var(--sub); margin-top: 2px; }
+.menu .sec { font-size: 10.5px; letter-spacing: .12em; color: var(--faint); margin: 16px 0 6px; }
+.item { text-transform: uppercase; font-size: 12.5px; letter-spacing: .07em; font-weight: 600; color: var(--sub); min-height: 42px; border-radius: 12px; padding: 8px 12px; }
+.item .cicon { width: 22px; height: 22px; background: none !important; box-shadow: none; }
+.item .cicon svg { stroke: var(--faint); width: 17px; height: 17px; }
+.item:hover { color: var(--ink); }
+.item.on { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue); }
+.item.on .cicon svg { stroke: var(--blue); }
+.subnav { border-left-color: color-mix(in srgb, var(--blue) 30%, var(--line)); margin-left: 23px; }
+.subitem.on { background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); }
+.themesw { border-radius: 16px; }
+/* Précédent / Suivant */
+.navbtns { top: 18px; left: 340px; gap: 8px; }
+.navbtns button { width: auto; height: auto; padding: 6px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 600; color: var(--blue); background: var(--card); border: 1px solid var(--line); box-shadow: none; }
+.navbtns button:disabled { color: var(--faint); opacity: .7; }
+button.ver { font-size: 11.5px; color: var(--faint); }
+/* Cartes et blocs */
+.group, .kpi, .step, .ctab, .post, .inbar, .incard, .sim, .bulk, .ip, .plan, .slot, .note, .hero, .empty-note { border-radius: var(--r); }
+.group, .kpi, .step, .ctab, .post, .inbar, .ip, .plan { border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+:root[data-theme=dark] .group, :root[data-theme=dark] .kpi, :root[data-theme=dark] .step, :root[data-theme=dark] .ctab, :root[data-theme=dark] .post, :root[data-theme=dark] .plan { box-shadow: none; }
+.kpi { border-left: 4px solid var(--blue); }
+.kpi.hl { background: linear-gradient(135deg, color-mix(in srgb, var(--blue) 75%, #000), color-mix(in srgb, var(--blue) 45%, #000)); border-left-color: var(--gold); }
+/* Boutons : pilules */
+.btn { border-radius: 99px; padding-left: 18px; padding-right: 18px; }
+.btn.primary { background: var(--blue); color: var(--blue-ink); box-shadow: 0 4px 14px color-mix(in srgb, var(--blue) 30%, transparent); }
+.btn:not(.primary):not(.danger) { background: var(--card); border: 1px solid var(--line); }
+.chip { border-radius: 99px; }
+.tabs button.on { border-bottom-color: var(--blue); color: var(--blue); }
+/* Bandeau d'accueil */
+.hero2 { position: relative; overflow: hidden; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px; align-items: center; padding: 30px 40px; border-radius: 28px; background: var(--hero, var(--card)); border: 1px solid var(--line); margin-bottom: 8px; }
+.hero2::before, .hero2::after { content: ''; position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--ink) 4%, transparent); pointer-events: none; }
+.hero2::before { width: 340px; height: 340px; right: -60px; top: -150px; }
+.hero2::after { width: 300px; height: 300px; right: 120px; bottom: -200px; }
+.hero2 .lg { width: 220px; height: 220px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 6px color-mix(in srgb, var(--ink) 6%, transparent), 0 18px 40px rgba(0,0,0,.25); position: relative; z-index: 1; background: #050505; }
+.hero2 .lg svg, .hero2 .lg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero2 .tx { position: relative; z-index: 1; }
+.hero2 .hi { color: var(--sub); font-size: 15px; }
+.hero2 .tt { font-family: 'Playfair Display', Georgia, serif; font-weight: 600; font-size: 44px; line-height: 1.08; margin: 6px 0 8px; }
+.hero2 .tg { font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-size: 19px; color: var(--blue); }
+.hero2 .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.hero2 .stats span { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 99px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 70%, transparent); font-weight: 600; font-size: 14px; }
+.hero2 .stats span b { color: var(--blue); }
+.hero2 .stats .live b { color: var(--green); }
+@media (max-width: 1100px) { .hero2 { grid-template-columns: 1fr; } .hero2 .lg { width: 140px; height: 140px; } .navbtns { left: 24px; } }
 </style>
 </head>
 <body>
@@ -459,6 +519,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
   <div class="shell" id="app" hidden>
     <aside class="side">
       <div class="brand" id="brand"><span class="glyph"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z"></path></svg></span>O Display</div>
+      <div class="brandtx"><div class="bn">O Display Manager <span class="badge">ODM</span></div><div class="bs">Écrans · Playlists · Réseaux</div></div>
       <nav class="menu" id="menu" aria-label="Navigation">
         <div class="sec">Diffusion</div>
         <button class="item" data-sec="ecrans" style="--cc:#0A84FF"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/></svg></span><span class="clabel">Écrans</span><span class="ccount" data-ccount="ecrans"></span></button>
@@ -480,6 +541,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
     <main class="content">
       <!-- En direct -->
       <section class="view" id="v-live" hidden>
+        <div class="hero2" id="homeHero"></div>
         <div class="head">
           <div><h1>Écrans</h1><div class="subt" id="liveSub"></div></div>
           <div class="row"><button class="btn" id="addScreen">＋ Ajouter un écran</button><button class="btn primary" id="openAll">Lancer tous les écrans</button></div>
@@ -718,7 +780,7 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
     </form>
   </dialog>
   <button class="ver" id="ver" aria-label="Version et historique"></button>
-  <div class="navbtns" id="navBtns"><button id="navBack" aria-label="Précédent" title="Précédent (Alt+←)" disabled><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M8 2L2 8l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="navFwd" aria-label="Suivant" title="Suivant (Alt+→)" disabled><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <div class="navbtns" id="navBtns"><button id="navBack" title="Précédent (Alt+←)" disabled>← Précédent</button><button id="navFwd" title="Suivant (Alt+→)" disabled>Suivant →</button></div>
   <dialog id="verDlg" style="width:min(680px,94vw)">
     <form method="dialog">
       <div class="sh-h"><b id="verTitle"></b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>

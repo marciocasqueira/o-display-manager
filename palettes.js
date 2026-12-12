@@ -34,6 +34,13 @@ const PALETTES = (() => {
     '--sel': id === 'oled' ? '#262626' : hsl(h, s * .45, 19), '--line': id === 'oled' ? '#1F1F1F' : hsl(h, s * .35, 17), '--ink': hsl(h, Math.min(s, 20) * .3, 96),
     '--sub': hsl(h, Math.min(s, 20) * .3, 64), '--faint': hsl(h, Math.min(s, 20) * .25, 55), '--card': hsl(h, s * .45, 11), '--sheet': hsl(h, s * .45, 11),
     '--blue': accent, '--blue-ink': ['oled', 'graphite', 'or', 'ambre', 'olive', 'mousse', 'acier', 'lagon', 'abysse', 'jade', 'foret', 'cafe', 'cuivre'].includes(id) ? '#000000' : '#FFFFFF' } }));
+  // Palette maison (par défaut), dans l'esprit d'Ô Délices Production : bleu pétrole, gris bleutés, accents dorés
+  light.unshift({ id: 'delices', name: 'Ô Délices', accent: '#2E6475', vars: {
+    '--bg': '#F2F5F7', '--side': '#EAEFF2', '--fill': '#E9EEF1', '--sel': '#DCE6EB', '--line': '#DDE4E8', '--ink': '#16252D', '--sub': '#5D6E78', '--faint': '#8A99A2',
+    '--card': '#FFFFFF', '--sheet': '#FFFFFF', '--blue': '#2E6475', '--blue-ink': '#FFFFFF', '--gold': '#B8892E', '--hero': 'linear-gradient(120deg,#E6EDF1,#F4F7F9)' } });
+  dark.unshift({ id: 'delices', name: 'Ô Délices', accent: '#5BB9CC', vars: {
+    '--bg': '#0C1216', '--side': '#141C22', '--fill': '#1A252C', '--sel': '#22323B', '--line': '#24323B', '--ink': '#EAF0F3', '--sub': '#9DADB6', '--faint': '#7B8C95',
+    '--card': '#162026', '--sheet': '#162026', '--blue': '#5BB9CC', '--blue-ink': '#08171C', '--gold': '#D9AE55', '--hero': 'linear-gradient(120deg,#183038,#132228)' } });
   return { light, dark };
 })();
 
@@ -41,12 +48,14 @@ const PALETTES = (() => {
 const Appearance = (() => {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const get = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+  try { if (!localStorage.getItem('odm-style-2')) { localStorage.removeItem('odm-pal-light'); localStorage.removeItem('odm-pal-dark'); localStorage.setItem('odm-style-2', '1'); } } catch {}
   function apply() {
     const mode = get('odm-theme', 'auto');
     const dark = mode === 'dark' || (mode === 'auto' && mq.matches);
     const pal = (dark ? PALETTES.dark : PALETTES.light).find(p => p.id === get(dark ? 'odm-pal-dark' : 'odm-pal-light', '')) || (dark ? PALETTES.dark[0] : PALETTES.light[0]);
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
+    ['--gold', '--hero'].forEach(k => root.style.removeProperty(k));
     Object.entries(pal.vars).forEach(([k, v]) => root.style.setProperty(k, v));
     // Thème forcé : on l'annonce au navigateur pour qu'il ne l'assombrisse/éclaircisse pas lui-même (mode sombre automatique d'Edge/Chrome)
     const forced = mode !== 'auto';

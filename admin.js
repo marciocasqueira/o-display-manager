@@ -313,7 +313,25 @@ const Admin = (() => {
   });
 
   // ---------- En direct ----------
+  // Bandeau d'accueil (page Écrans)
+  let heroKey = '';
+  async function renderHero() {
+    const el = $('#homeHero'); if (!el) return;
+    const st = state.settings, nLive = state.screens.filter(s => liveOf(s.id)).length;
+    const logo = st.watermark && st.watermark.file ? st.watermark.file : '', b = st.branding;
+    const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const h = new Date().getHours(), hello = h < 5 || h >= 18 ? 'Bonsoir' : 'Bonjour';
+    const key = [logo, b.logoLarge, st.storeName, nLive, state.screens.length, state.playlists.length, state.library.length, date, hello].join('|');
+    if (key === heroKey) return; heroKey = key;
+    let lg = '';
+    if (logo) { const u = await thumbUrl(logo); if (u) lg = `<img src="${u}" alt="">`; }
+    if (!lg) { const bi = LOGOS.get('large', 'builtin:medaillon'); lg = bi ? bi.svg() : ''; }
+    el.innerHTML = `<div class="lg">${lg}</div><div class="tx"><div class="hi">${hello} ! · ${date}</div>
+      <div class="tt">${esc(st.storeName || 'O Display Manager')}</div><div class="tg">Vos écrans, vos playlists et vos réseaux, au même endroit.</div>
+      <div class="stats"><span class="${nLive ? 'live' : ''}"><b>${nLive}</b> / ${state.screens.length} écran${state.screens.length > 1 ? 's' : ''} en direct</span><span><b>${state.playlists.length}</b> playlist${state.playlists.length > 1 ? 's' : ''}</span><span><b>${state.library.length}</b> média${state.library.length > 1 ? 's' : ''}</span></div></div>`;
+  }
   function renderLive() {
+    renderHero();
     const n = state.screens.filter(s => liveOf(s.id)).length;
     $('#liveSub').textContent = n ? `${n} écran${n > 1 ? 's' : ''} sur ${state.screens.length} en diffusion` : 'Aucun écran ouvert pour le moment';
     setHtml($('#liveGrid'), state.screens.map(sc => { const p = activePlaylist(sc); return `<div style="display:flex;flex-direction:column;gap:10px"><div data-hero="${esc(sc.id)}"></div>
@@ -1484,6 +1502,8 @@ const Admin = (() => {
     state = await readConfig();
     await syncLibrary();
     if (state.format !== 3 || !state.updatedAt) await writeConfig();
+    // Nouveau style : le médaillon remplace le logo horizontal par défaut (une seule fois)
+    if (!lsGet('odm-brand-2')) { lsSet('odm-brand-2', '1'); if (state.settings.branding.logoLarge === 'builtin:horizontal') { state.settings.branding.logoLarge = 'builtin:medaillon'; await writeConfig(); } }
     await loadDisplays(false);
     go({ type: 'live' }, true); navPos = navMax = 0; history.replaceState({ odm: { type: 'live' }, pos: 0 }, ''); paintNav();
     bus.postMessage({ type: 'state', state });
@@ -1507,7 +1527,8 @@ const Admin = (() => {
   }, 15000);
   setInterval(() => { if (lib && !$('#app').hidden) pollRemoteLive(); }, 5000);
 
-  $('#ver').textContent = 'v' + VERSION;
+  const verLbl = () => { $('#ver').textContent = 'Version ' + VERSION + ' · ' + new Date().toLocaleDateString('fr-FR') + ' · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h '); };
+  verLbl(); setInterval(verLbl, 30000);
   $('#ver').onclick = () => {
     $('#verTitle').textContent = 'O Display Manager · version ' + VERSION;
     const T = { C: 'Nouvelle catégorie', S: 'Nouveau sous-onglet', F: 'Nouvelle fonctionnalité', R: 'Rectificatif' };
