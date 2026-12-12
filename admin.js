@@ -951,7 +951,7 @@ const Admin = (() => {
         const id = t.dataset.aiTest, st = document.querySelector(`[data-ai-st="${id}"]`);
         const c = AI.conf(); c[id] = { ...(c[id] || {}), key: document.querySelector(`[data-ai-key="${id}"]`).value.trim(), model: document.querySelector(`[data-ai-model="${id}"]`).value.trim() || AI.PROVIDERS[id].model }; AI.setConf(c);
         st.textContent = 'Test en cours…';
-        try { await AI.test(id); st.textContent = '✓ Connexion réussie'; } catch (err) { st.textContent = '⚠ ' + err.message; }
+        try { await AI.test(id); st.textContent = '✓ Connexion réussie · clé enregistrée'; const k = document.querySelector(`[data-ai-key="${id}"]`).closest('.line').querySelector('small'); if (k) k.textContent = 'Enregistrée'; } catch (err) { st.textContent = '⚠ ' + err.message; }
       }
     });
     // Écran d'attente : brouillon modifié en direct, enregistré avec « Enregistrer »
