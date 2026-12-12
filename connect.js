@@ -139,7 +139,7 @@ const Backup = (() => {
 // ---------------------------------------------------------------------
 const AI = (() => {
   const PROVIDERS = {
-    anthropic: { name: 'Anthropic (Claude)', use: 'Rédaction des textes et accroches promotionnelles', model: 'claude-sonnet-5-5', keyUrl: 'https://console.anthropic.com/settings/keys' },
+    anthropic: { name: 'Anthropic (Claude)', use: 'Rédaction des textes et accroches promotionnelles', model: 'claude-sonnet-5-5', keyUrl: 'https://platform.claude.com/settings/keys' },
     openai: { name: 'OpenAI', use: 'Filtres IA sur les photos, et textes si Claude n’est pas configuré', model: 'gpt-image-1', keyUrl: 'https://platform.openai.com/api-keys' },
   };
   const conf = () => jget('odm-ai', {});
