@@ -130,27 +130,27 @@ const Admin = (() => {
     const kpi = (r, i) => { const cur = sum(null, r[1], r[2]), prev = sum(null, r[4], r[5]); return `<div class="kpi ${i === 0 ? 'hl' : ''}"><b>${money(cur)}</b><span>${r[0].toLowerCase()}</span><i>${r[3]} : <b>${money(prev)}</b>${delta(cur, prev)}</i></div>`; };
     const cell = (p, r) => { const cur = sum(p, r[1], r[2]), prev = sum(p, r[4], r[5]); return `<td><b>${money(cur)}</b><small class="cmp">${r[3]} : ${money(prev)}${delta(cur, prev)}</small></td>`; };
     // 30 derniers jours (barres empilées Claude + OpenAI)
-    const days = [...Array(30)].map((_, i) => day(i - 29)), vals = days.map(d => [sum('anthropic', d, d), sum('openai', d, d)]), max = Math.max(0.0001, ...vals.map(v => v[0] + v[1]));
-    const bars = days.map((d, i) => { const [a, o] = vals[i], lbl = new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-      return `<div class="bar" title="${lbl} · Claude ${money(a).replace(/<[^>]+>/g, '')} · OpenAI ${money(o).replace(/<[^>]+>/g, '')}"><i style="height:${(o / max * 100).toFixed(1)}%;background:var(--c-oa)"></i><i style="height:${(a / max * 100).toFixed(1)}%;background:var(--c-an)"></i></div>`; }).join('');
+    const days = [...Array(30)].map((_, i) => day(i - 29)), vals = days.map(d => [sum('anthropic', d, d), sum('openai', d, d), sum('google', d, d)]), max = Math.max(0.0001, ...vals.map(v => v[0] + v[1] + v[2]));
+    const bars = days.map((d, i) => { const [a, o, g] = vals[i], lbl = new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      return `<div class="bar" title="${lbl} · Claude ${money(a).replace(/<[^>]+>/g, '')} · OpenAI ${money(o).replace(/<[^>]+>/g, '')} · Google ${money(g).replace(/<[^>]+>/g, '')}"><i style="height:${(g / max * 100).toFixed(1)}%;background:var(--c-go)"></i><i style="height:${(o / max * 100).toFixed(1)}%;background:var(--c-oa)"></i><i style="height:${(a / max * 100).toFixed(1)}%;background:var(--c-an)"></i></div>`; }).join('');
     // Ce mois-ci, par usage
     const by = {}; U.filter(x => x.d >= mStart).forEach(x => { const k = x.u + '|' + x.p; by[k] = by[k] || { u: x.u, p: x.p, n: 0, c: 0 }; by[k].n += x.n; by[k].c += x.c; });
     const rows = Object.values(by).sort((a, b) => b.c - a.c), top = Math.max(0.0001, ...rows.map(r => r.c));
-    const NAME = { anthropic: 'Claude', openai: 'OpenAI' };
+    const NAME = { anthropic: 'Claude', openai: 'OpenAI', google: 'Google' };
     return `<div id="aiCosts" class="costs">
-      <h2 style="font-size:17px;margin-top:14px">Dépenses IA · Claude + OpenAI</h2>
+      <h2 style="font-size:17px;margin-top:14px">Dépenses IA · Claude, OpenAI et Google</h2>
       <div class="kpis">${P.map(kpi).join('')}</div>
       <h3>Détail par fournisseur</h3>
-      <div class="ctab"><table><thead><tr><th>Période</th><th>Claude (Anthropic)</th><th>OpenAI</th><th>Total</th></tr></thead>
-        <tbody>${P.map(r => `<tr><th>${r[0]}</th>${cell('anthropic', r)}${cell('openai', r)}${cell(null, r).replace('<td>', '<td class="tot">')}</tr>`).join('')}</tbody></table></div>
+      <div class="ctab"><table><thead><tr><th>Période</th><th>Claude (Anthropic)</th><th>OpenAI</th><th>Google</th><th>Total</th></tr></thead>
+        <tbody>${P.map(r => `<tr><th>${r[0]}</th>${cell('anthropic', r)}${cell('openai', r)}${cell('google', r)}${cell(null, r).replace('<td>', '<td class="tot">')}</tr>`).join('')}</tbody></table></div>
       <h3>30 derniers jours</h3>
       <div class="bars">${bars}</div>
-      <div class="legend"><span><i style="background:var(--c-an)"></i>Claude</span><span><i style="background:var(--c-oa)"></i>OpenAI</span></div>
+      <div class="legend"><span><i style="background:var(--c-an)"></i>Claude</span><span><i style="background:var(--c-oa)"></i>OpenAI</span><span><i style="background:var(--c-go)"></i>Google</span></div>
       <h3>Ce mois-ci, par usage</h3>
       ${rows.length ? `<div class="ctab"><table><thead><tr><th>Usage</th><th>Fournisseur</th><th>Appels</th><th>Coût</th><th style="width:34%"></th></tr></thead><tbody>
-        ${rows.map(r => `<tr><td>${esc(r.u)}</td><td>${NAME[r.p]}</td><td>${r.n}</td><td>${money(r.c)}</td><td><span class="ubar" style="width:${Math.max(2, r.c / top * 100).toFixed(1)}%;background:var(--c-${r.p === 'anthropic' ? 'an' : 'oa'})"></span></td></tr>`).join('')}
+        ${rows.map(r => `<tr><td>${esc(r.u)}</td><td>${NAME[r.p]}</td><td>${r.n}</td><td>${money(r.c)}</td><td><span class="ubar" style="width:${Math.max(2, r.c / top * 100).toFixed(1)}%;background:var(--c-${({ anthropic: 'an', openai: 'oa', google: 'go' })[r.p]})"></span></td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty-note" style="padding:20px">Aucune dépense ce mois-ci.</div>'}
-      <div class="subt" style="margin:0">Estimation calculée à partir des jetons renvoyés par chaque service, au tarif public : Claude Sonnet 2 $ / 10 $ par million de jetons (entrée / sortie) ; GPT Image 5 $ texte et 8 $ image en entrée, 30 $ image en sortie. Seuls les appels faits depuis O Display Manager, à partir de la version 7.0.2, sont comptés. La facture réelle fait foi : <a class="link" href="https://platform.claude.com/usage" target="_blank" rel="noopener">console Anthropic</a> · <a class="link" href="https://platform.openai.com/usage" target="_blank" rel="noopener">console OpenAI</a>.</div>
+      <div class="subt" style="margin:0">Estimation calculée à partir des jetons renvoyés par chaque service, au tarif public : Claude Sonnet 2 $ / 10 $ par million de jetons (entrée / sortie) ; GPT Image 5 $ texte et 8 $ image en entrée, 30 $ image en sortie ; vidéo Google de 0,03 $ (360p) à 0,30 $ (4K) par seconde. Seuls les appels faits depuis O Display Manager, à partir de la version 7.0.2, sont comptés. La facture réelle fait foi : <a class="link" href="https://platform.claude.com/usage" target="_blank" rel="noopener">console Anthropic</a> · <a class="link" href="https://platform.openai.com/usage" target="_blank" rel="noopener">console OpenAI</a>.</div>
     </div>`;
   }
 
@@ -938,11 +938,21 @@ const Admin = (() => {
                 <div class="subt" id="fxAiStatus" style="margin:0"></div>`
               : `<div class="note">Les filtres IA s’appliquent aux <b>photos</b>. Transformer une vidéo image par image n’est pas faisable dans le navigateur. Pour une vidéo, utilise les réglages de couleur et les filtres prêts à l’emploi.</div>`}
             </div></details>
-            ${isImg ? `<details class="tool"><summary>Exporter</summary><div class="in"><div class="subt" style="margin:0">Crée un vrai fichier image avec les retouches (sans le texte ni le cadrage).</div><button type="button" class="btn" id="fxExport">Exporter en JPG dans la bibliothèque</button></div></details>` : ''}
+            ${isImg ? `<details class="tool"><summary>Animer en vidéo (IA)</summary><div class="in">
+              <div class="subt" style="margin:0">Google transforme cette photo en courte vidéo animée (environ 8 s). La photo d’origine n’est pas modifiée : la vidéo est ajoutée à la bibliothèque.</div>
+              <div class="chips">${AI.MOTIONS.map(m => `<button type="button" class="chip" data-motion="${m.id}">${m.name}</button>`).join('')}</div>
+              <label class="field">Mouvement souhaité<textarea id="fxVidPrompt" rows="3" placeholder="Ex. : la vapeur monte doucement du café, la caméra reste fixe"></textarea></label>
+              <div class="grid2"><label class="field">Définition<select id="fxVidRes"><option value="360p">360p (brouillon)</option><option value="720p" selected>720p</option><option value="1080p">1080p</option><option value="4k">4K</option></select></label>
+                <label class="field">Format<select id="fxVidAsp"><option value="16:9">Paysage 16:9</option><option value="9:16">Portrait 9:16</option></select></label></div>
+              <div class="subt" id="fxVidCost" style="margin:0"></div>
+              <button type="button" class="btn primary" id="fxVidGo">🎬 Créer la vidéo</button>
+              <div class="subt" id="fxVidStatus" style="margin:0"></div>
+            </div></details>
+            <details class="tool"><summary>Exporter</summary><div class="in"><div class="subt" style="margin:0">Crée un vrai fichier image avec les retouches (sans le texte ni le cadrage).</div><button type="button" class="btn" id="fxExport">Exporter en JPG dans la bibliothèque</button></div></details>` : ''}
           </div>
         </div>`;
       fillAll($('#fxStrip'));
-      bindValues(); buildStage();
+      bindValues(); buildStage(); vidCost();
     }
     function bindValues() {
       root().querySelectorAll('[data-k]').forEach(el => {
@@ -1017,6 +1027,8 @@ const Admin = (() => {
       const st = t.closest('[data-ai-style]'); if (st) return aiPhoto(AI.STYLES.find(s => s.id === st.dataset.aiStyle).prompt, st.textContent);
       if (t.id === 'fxAiGo') { const p = $('#fxAiPrompt').value.trim(); if (!p) return toast('Décris l’effet voulu ou choisis un style'); return aiPhoto(p + '. Keep the same subject and composition.', 'IA'); }
       if (t.id === 'fxExport') return exportPhoto();
+      const mo = t.closest('[data-motion]'); if (mo) { $('#fxVidPrompt').value = AI.MOTIONS.find(m => m.id === mo.dataset.motion).prompt; return; }
+      if (t.id === 'fxVidGo') return aiVideo();
     });
     // Poignées de coupe sur la frise
     root().addEventListener('pointerdown', e => {
@@ -1057,7 +1069,7 @@ const Admin = (() => {
     }
     async function aiPhoto(prompt, label) {
       const prov = 'openai', st = $('#fxAiStatus');
-      if (!AI.ready(prov)) return toast('Ajoute d’abord ta clé ' + AI.PROVIDERS[prov].name + ' dans Réglages › Connexions IA');
+      if (!AI.ready(prov)) return toast('Ajoute d’abord ta clé ' + AI.PROVIDERS[prov].name + ' dans Paramètres › Intelligence artificielle');
       st.textContent = 'Envoi de la photo à ' + AI.PROVIDERS[prov].name + '… (environ 20 à 60 s)';
       try {
         const img = new File([await flatten()], 'photo.png', { type: 'image/png' });
@@ -1066,6 +1078,26 @@ const Admin = (() => {
         st.textContent = 'Nouvelle photo ajoutée à la bibliothèque.';
         if (it) { src = it; view.fxId = it.id; render(); }
       } catch (e) { st.textContent = 'Échec : ' + e.message; }
+    }
+    const vidCost = () => { const el = $('#fxVidCost'); if (!el) return; const r = AI.VIDEO_RATE[$('#fxVidRes').value] || 0.1; el.textContent = `Coût estimé : environ ${(r * 8).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $ (${r.toLocaleString('fr-FR')} $ par seconde). Compte 1 à 3 minutes.`; };
+    root().addEventListener('change', e => { if (e.target.id === 'fxVidRes') vidCost(); });
+    let vidBusy = false;
+    async function aiVideo() {
+      const st = $('#fxVidStatus');
+      if (!AI.ready('google')) return toast('Ajoute d’abord ta clé Google (Gemini) dans Paramètres › Intelligence artificielle');
+      if (vidBusy) return toast('Une vidéo est déjà en cours de création');
+      const prompt = $('#fxVidPrompt').value.trim(); if (!prompt) return toast('Choisis un mouvement ou décris-le');
+      const res = $('#fxVidRes').value, asp = $('#fxVidAsp').value, name = src.name;
+      vidBusy = true; $('#fxVidGo').disabled = true;
+      try {
+        const photo = new File([await flatten('image/jpeg', 0.92)], 'photo.jpg', { type: 'image/jpeg' });
+        const out = await AI.animate(photo, prompt + ' Keep the product exactly as in the photo. No text, no logos.', { resolution: res, aspect: asp }, m => { const s2 = $('#fxVidStatus'); if (s2) s2.textContent = m; });
+        const it = await addFile(out.blob, `${name.replace(/[\\/:*?"<>|]/g, '-')} (animée ${res}).mp4`);
+        const msg = `Vidéo ajoutée à la bibliothèque (${Math.round(out.seconds || 0)} s · environ ${out.cost.toFixed(2).replace('.', ',')} $).`;
+        toast(msg); const s2 = $('#fxVidStatus'); if (s2) s2.textContent = msg;
+        if (it && view.type === 'effects') { src = it; view.fxId = it.id; render(); }
+      } catch (e) { const s2 = $('#fxVidStatus'); if (s2) s2.textContent = 'Échec : ' + e.message; else toast('Animation : ' + e.message); }
+      finally { vidBusy = false; const b = $('#fxVidGo'); if (b) b.disabled = false; }
     }
     async function exportPhoto() {
       try { const it = await addFile(await flatten('image/jpeg', 0.92), `${src.name.replace(/[\\/:*?"<>|]/g, '-')} (retouchée).jpg`); toast('Photo exportée dans la bibliothèque'); if (it) { src = it; view.fxId = it.id; render(); } }

@@ -41,6 +41,7 @@ const EVENTS = [
   ['F', 'Écrans numérotés et nommés, renommage direct depuis le titre'],
   ['R', 'Fenêtres : la touche Entrée enregistre au lieu de fermer'],
   ['F', 'Tableau des dépenses IA (Claude + OpenAI)'],
+  ['F', 'Animer une photo en vidéo avec Google (Gemini)'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

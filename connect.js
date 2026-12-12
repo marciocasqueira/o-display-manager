@@ -141,12 +141,14 @@ const AI = (() => {
   const PROVIDERS = {
     anthropic: { name: 'Anthropic (Claude)', use: 'Rédaction des textes et accroches promotionnelles', model: 'claude-sonnet-5-5', keyUrl: 'https://platform.claude.com/settings/keys' },
     openai: { name: 'OpenAI', use: 'Filtres IA sur les photos, et textes si Claude n’est pas configuré', model: 'gpt-image-2', keyUrl: 'https://platform.openai.com/api-keys' },
+    google: { name: 'Google (Gemini)', use: 'Animation de photos en courtes vidéos', model: 'gemini-omni-1.1-flash', keyUrl: 'https://aistudio.google.com/apikey' },
   };
   // Tarifs publics en $ par million de jetons (décembre 2026). Les modèles inconnus prennent le tarif de leur famille.
   const PRICES = {
     'claude-sonnet': { in: 2, out: 10 }, 'claude-opus': { in: 4, out: 20 }, 'claude-haiku': { in: 1, out: 5 },
     'gpt-image': { textIn: 5, imageIn: 8, textOut: 10, imageOut: 30 },
-    'gpt-4o-mini': { in: 0.15, out: 0.6 }, 'gpt': { in: 2, out: 10 }
+    'gpt-4o-mini': { in: 0.15, out: 0.6 }, 'gpt': { in: 2, out: 10 },
+    'gemini-omni': { in: 1.5, videoOut: 17.5 }
   };
   const priceOf = model => { const m = String(model || ''); const k = Object.keys(PRICES).sort((a, b) => b.length - a.length).find(x => m.startsWith(x)); return PRICES[k] || PRICES[m.startsWith('claude') ? 'claude-sonnet' : 'gpt']; };
   let onUsage = null; // branché par l'interface : (fournisseur, usage, coût en $)
@@ -165,6 +167,7 @@ const AI = (() => {
     const p = get(id); if (!p.key) throw new Error('Clé manquante');
     let r;
     if (id === 'openai') r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + p.key } });
+    else if (id === 'google') r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': p.key } });
     else r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: anthropicHeaders(p.key), body: JSON.stringify({ model: p.model, max_tokens: 5, messages: [{ role: 'user', content: 'ok' }] }) });
     if (!r.ok) throw new Error(r.status === 401 ? 'Clé refusée' : 'Erreur ' + r.status);
     if (id === 'anthropic') { try { track('anthropic', 'Tests de connexion', p.model, (await r.json()).usage); } catch {} }
@@ -184,7 +187,7 @@ const AI = (() => {
   const b64toBlob = (b64, type = 'image/png') => { const bin = atob(b64), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type }); };
   // Retouche d'une photo par IA → nouvelle image (Blob)
   async function stylize(provider, file, prompt) {
-    const p = get(provider); if (!p.key) throw new Error('Ajoute ta clé ' + PROVIDERS[provider].name + ' dans Réglages › Connexions IA');
+    const p = get(provider); if (!p.key) throw new Error('Ajoute ta clé ' + PROVIDERS[provider].name + ' dans Paramètres › Intelligence artificielle');
     if (provider === 'openai') {
       const fd = new FormData(); fd.append('model', p.model); fd.append('image', file, file.name || 'image.png'); fd.append('prompt', prompt);
       const r = await fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: 'Bearer ' + p.key }, body: fd });
@@ -212,9 +215,69 @@ const AI = (() => {
       track('openai', 'Accroches et textes', p.textModel || 'gpt-4o-mini', j.usage);
       return j.choices[0].message.content.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 5);
     }
-    throw new Error('Ajoute une clé Anthropic ou OpenAI dans Réglages › Connexions IA');
+    throw new Error('Ajoute une clé Anthropic ou OpenAI dans Paramètres › Intelligence artificielle');
   }
-  return { PROVIDERS, STYLES, PRICES, conf, setConf, get, ready, test, stylize, writeText, set onUsage(f) { onUsage = f; } };
+  // ---- Animation d'une photo en vidéo (Google Gemini Omni Flash, API Interactions)
+  // Tarif public par seconde de vidéo produite, selon la définition
+  const VIDEO_RATE = { '360p': 0.03, '720p': 0.10, '1080p': 0.15, '4k': 0.30 };
+  const G = 'https://generativelanguage.googleapis.com/v1beta/';
+  const MOTIONS = [
+    { id: 'vapeur', name: 'Vapeur légère', prompt: 'Gentle wisps of steam rise slowly, soft natural light, the camera stays still. Calm, appetizing bakery atmosphere.' },
+    { id: 'travelling', name: 'Travelling lent', prompt: 'A slow, smooth cinematic dolly move across the scene, shallow depth of field, warm bakery lighting.' },
+    { id: 'zoom', name: 'Zoom doux', prompt: 'A slow, gentle push-in towards the main subject, subtle light shimmer, everything else stays still.' },
+    { id: 'lumiere', name: 'Lumière du matin', prompt: 'Warm morning sunlight slowly sweeps across the scene, light dust particles float in the air, static camera.' },
+    { id: 'vivant', name: 'Ambiance vivante', prompt: 'Subtle lifelike motion in the scene, soft background movement and bokeh, cozy French bakery café ambience, static camera.' },
+  ];
+  const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+  // Cherche la vidéo dans la réponse, quelle que soit sa forme exacte (steps[].content[], outputs[]…)
+  function findVideo(o, depth = 0) {
+    if (!o || typeof o !== 'object' || depth > 8) return null;
+    if ((o.type === 'video' || /^video\//.test(o.mime_type || o.mimeType || '')) && (o.uri || o.data)) return o;
+    for (const v of Array.isArray(o) ? o : Object.values(o)) { const f = findVideo(v, depth + 1); if (f) return f; }
+    return null;
+  }
+  async function animate(photo, prompt, opts = {}, onStatus = () => {}) {
+    const p = get('google'); if (!p.key) throw new Error('Ajoute ta clé Google (Gemini) dans Paramètres › Intelligence artificielle');
+    const res = opts.resolution || '720p', H = { 'x-goog-api-key': p.key, 'Content-Type': 'application/json' };
+    onStatus('Envoi de la photo à Google…');
+    const body = { model: p.model, input: [{ type: 'image', data: await b64(photo), mime_type: photo.type || 'image/jpeg' }, { type: 'text', text: prompt }],
+      generation_config: { video_config: { task: 'image_to_video' } },
+      response_format: { type: 'video', resolution: res, aspect_ratio: opts.aspect || '16:9', delivery: 'uri' }, store: false, stream: false };
+    let r = await fetch(G + 'interactions', { method: 'POST', headers: H, body: JSON.stringify(body) });
+    let j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+    // Si Google répond « en cours », on attend le résultat
+    const t0 = Date.now();
+    while (!findVideo(j) && j.id && /progress|running|pending|queued|processing/i.test(String(j.status || j.state || ''))) {
+      if (Date.now() - t0 > 10 * 60000) throw new Error('Délai dépassé (10 min)');
+      onStatus('Google crée la vidéo… ' + Math.round((Date.now() - t0) / 1000) + ' s');
+      await new Promise(s => setTimeout(s, 5000));
+      r = await fetch(G + 'interactions/' + encodeURIComponent(j.id), { headers: H }); j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
+    }
+    if (/fail|error|cancel/i.test(String(j.status || ''))) throw new Error((j.error && j.error.message) || 'La génération a échoué');
+    const v = findVideo(j); if (!v) throw new Error('Google n’a pas renvoyé de vidéo (contenu refusé ou format de réponse inattendu)');
+    let blob;
+    if (v.data) blob = new Blob([Uint8Array.from(atob(v.data), c => c.charCodeAt(0))], { type: 'video/mp4' });
+    else {
+      onStatus('Téléchargement de la vidéo…');
+      const fileId = (String(v.uri).match(/files\/([^/:?]+)/) || [])[1];
+      if (fileId) { // le fichier peut ne pas être prêt tout de suite
+        for (let i = 0; i < 60; i++) { const s = await (await fetch(G + 'files/' + fileId, { headers: H })).json().catch(() => ({})); if (!s.state || s.state === 'ACTIVE') break; if (s.state === 'FAILED') throw new Error('Le fichier vidéo a échoué'); await new Promise(x => setTimeout(x, 3000)); }
+      }
+      const url = /:download/.test(v.uri) ? v.uri : fileId ? G + 'files/' + fileId + ':download?alt=media' : v.uri;
+      const d = await fetch(url, { headers: { 'x-goog-api-key': p.key } });
+      if (!d.ok) throw new Error('Téléchargement impossible (' + d.status + ')');
+      blob = await d.blob(); if (!/^video/.test(blob.type)) blob = new Blob([blob], { type: 'video/mp4' });
+    }
+    // Coût : d'après les jetons renvoyés si présents, sinon d'après la durée réelle de la vidéo
+    let seconds = 0; try { seconds = await new Promise(res => { const el = document.createElement('video'); el.preload = 'metadata'; el.onloadedmetadata = () => res(el.duration || 0); el.onerror = () => res(0); el.src = URL.createObjectURL(blob); }); } catch {}
+    const u = j.usage || j.usage_metadata || j.usageMetadata || null, outTok = u && (u.total_output_tokens || u.output_tokens || u.candidatesTokenCount), inTok = u && (u.total_input_tokens || u.input_tokens || u.promptTokenCount);
+    const cost = outTok ? outTok * 17.5 / 1e6 + (inTok || 0) * 1.5 / 1e6 : (seconds || 8) * (VIDEO_RATE[res] || 0.1);
+    if (onUsage) try { onUsage('google', 'Animation de photos', cost); } catch {}
+    return { blob, seconds, cost };
+  }
+  return { PROVIDERS, STYLES, MOTIONS, VIDEO_RATE, animate, PRICES, conf, setConf, get, ready, test, stylize, writeText, set onUsage(f) { onUsage = f; } };
 })();
 
 // ---------------------------------------------------------------------

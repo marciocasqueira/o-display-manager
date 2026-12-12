@@ -233,7 +233,7 @@ function normalize(s) {
   screens.sort((a, b) => a.num - b.num);
   const hiddenFiles = Array.isArray(s.hiddenFiles) ? [...new Set(s.hiddenFiles.filter(f => typeof f === 'string'))] : [];
   // Dépenses IA : un total par jour, par fournisseur et par usage (léger, partagé entre les PC via le dossier)
-  const aiUsage = (Array.isArray(s.aiUsage) ? s.aiUsage : []).filter(u => u && /^\d{4}-\d\d-\d\d$/.test(u.d) && ['anthropic', 'openai'].includes(u.p))
+  const aiUsage = (Array.isArray(s.aiUsage) ? s.aiUsage : []).filter(u => u && /^\d{4}-\d\d-\d\d$/.test(u.d) && ['anthropic', 'openai', 'google'].includes(u.p))
     .map(u => ({ d: u.d, p: u.p, u: String(u.u || 'Autres').slice(0, 40), n: Math.max(0, Math.round(+u.n || 0)), c: Math.max(0, +u.c || 0) })).slice(-3000);
   return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens, hiddenFiles, aiUsage };
 }
