@@ -10,7 +10,8 @@ const Screen = (() => {
   const myScreen = () => state && state.screens.find(s => s.id === screenId);
   let lastPl = null;
   const myItems = () => { const p = activePlaylist(myScreen()); return p ? p.items : []; };
-  const list = () => myItems().map(resolveEntry).filter(e => e && ODSchedule.isActive(e));
+  let loop = 0; // numéro du tour de boucle, pour les médias « 1 tour sur N »
+  const list = () => myItems().map(resolveEntry).filter(e => e && ODSchedule.isActive(e) && (e.every <= 1 || loop % e.every === 0));
 
   function status(msg, ms) {
     const s = $('#status'); s.textContent = msg; s.classList.add('show');
@@ -170,10 +171,12 @@ const Screen = (() => {
     }
   }
   function next() {
-    const l = list();
+    let l = list();
+    if (!l.length && myItems().length) { loop++; l = list(); } // tour où seuls des médias « 1 sur N » restaient
     if (!l.length) return showFallback();
     const idx = current ? l.findIndex(m => m.id === current.id) : -1;
-    const n = idx >= 0 ? (idx + 1) % l.length : (lastIndex + 1) % l.length;
+    let n = idx >= 0 ? idx + 1 : lastIndex + 1;
+    if (n >= l.length) { loop++; const l2 = list(); if (l2.length) { lastIndex = 0; return play(l2[0]); } return showFallback(); }
     lastIndex = n;
     play(l[n]);
   }

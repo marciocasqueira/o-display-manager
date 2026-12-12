@@ -29,6 +29,7 @@ const EVENTS = [
   ['R', 'Esthétique plus chaleureuse : couleurs, relief, ombres'],
   ['S', 'Planification'], ['F', 'Planification des playlists par écran (créneaux, priorités)'], ['F', 'Frise de la semaine en couleur'],
   ['R', 'Programmation des médias plus visible dans les playlists'],
+  ['F', 'Planning des médias dans la playlist (jours, heures, dates, activation)'], ['F', 'Fréquence : 1 tour sur N'], ['F', 'Simulateur jour/heure'], ['F', 'Réglage groupé de plusieurs médias'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

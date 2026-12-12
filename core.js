@@ -105,6 +105,7 @@ function cleanEntry(it, base = {}, type = 'image') {
     effect: EFFECTS.includes(pick('effect', '')) ? pick('effect') : (type === 'image' ? 'kenburns' : 'none'),
     filter: FILTER_NAMES.includes(pick('filter', '')) ? pick('filter') : 'none',
     watermark: !!pick('watermark', true),
+    every: Math.min(10, Math.max(1, Math.round(Number(pick('every', 1)) || 1))),
     schedule: cleanSchedule(pick('schedule', {})),
   };
 }

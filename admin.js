@@ -344,9 +344,88 @@ const Admin = (() => {
         <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}">${playingIds.has(e.uid) ? '<span class="now"><i></i>À l’écran</span>' : `<span class="num">${i + 1}</span>`}${li.type === 'image' ? `<span class="badge">${e.duration} s</span>` : li.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}</div>
         <span class="t">${esc(li.name)}</span><span class="s">${esc(e.enabled ? ODSchedule.describe(e) : 'Désactivé')}${versionTag(li)}</span></button>`;
     }).join('') + `<button class="card add" id="addItem"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Ajouter</span><span class="s">Depuis la bibliothèque</span></button>`;
-    $('#plHint').textContent = p.items.length ? 'Clique sur un média pour choisir quand le diffuser (jours, heures, dates), sa durée et ses effets. Glisse-le pour changer l’ordre.' : '';
-    fillAll($('#items'));
+    const planMode = plMode === 'plan' && p.items.length;
+    $('#plMode').hidden = !p.items.length;
+    $('#plMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === (planMode ? 'plan' : 'cards')));
+    $('#items').hidden = !!planMode; $('#ipWrap').hidden = !planMode;
+    $('#plHint').textContent = !p.items.length ? '' : planMode ? 'Règle ici quand chaque média passe : une seule playlist peut ainsi couvrir toute la semaine.' : 'Clique sur un média pour ses réglages. Glisse-le pour changer l’ordre.';
+    if (planMode) renderItemPlan(p); else fillAll($('#items'));
   }
+
+  // ---------- Planning des médias (au sein d'une playlist) ----------
+  let plMode = localStorage.getItem('odm-plmode') || 'cards', ipSel = new Set(), sim = null; // sim = { day, min } ou null (= maintenant)
+  $('#plMode').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (!b) return; plMode = b.dataset.m; try { localStorage.setItem('odm-plmode', plMode); } catch (_) {} renderPlaylist(); });
+  const WD = [1, 2, 3, 4, 5, 6, 0];
+  $('#ipSimDay').innerHTML = WD.map(d => `<button data-sd="${d}">${ODSchedule.DAYS[d]}</button>`).join('');
+  const simDate = () => { const n = new Date(); if (!sim) return n; const d = new Date(n); d.setDate(n.getDate() + ((sim.day - n.getDay() + 7) % 7)); d.setHours(Math.floor(sim.min / 60), sim.min % 60, 0, 0); return d; };
+  const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const EVERY = [1, 2, 3, 4, 5];
+  function ipRow(e) {
+    const li = libItem(e.ref); if (!li) return '';
+    const s = e.schedule || {}, days = s.days || [];
+    return `<div class="ip ${ipSel.has(e.uid) ? 'sel' : ''} ${e.enabled ? '' : 'dis'}" data-ip="${esc(e.uid)}">
+      <input type="checkbox" data-k="sel" ${ipSel.has(e.uid) ? 'checked' : ''} aria-label="Sélectionner ${esc(li.name)}">
+      <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}"></div>
+      <div class="nm"><b>${esc(li.name)}</b><small>${li.type === 'image' ? 'Photo · ' + e.duration + ' s' : li.type === 'youtube' ? 'YouTube' : 'Vidéo'} · ${esc(e.enabled ? ODSchedule.describe(e) : 'désactivé')}${(e.every || 1) > 1 ? ' · 1 tour sur ' + e.every : ''}</small></div>
+      <div class="dd" role="group" aria-label="Jours">${WD.map(d => `<button data-k="day" data-d="${d}" class="${!days.length || days.includes(d) ? 'on' : ''}" aria-pressed="${!days.length || days.includes(d)}">${ODSchedule.DAYS[d].slice(0, 2)}</button>`).join('')}</div>
+      <div class="tm"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin">
+        <span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin">
+        <select data-k="every" aria-label="Fréquence">${EVERY.map(n => `<option value="${n}" ${(e.every || 1) === n ? 'selected' : ''}>${n === 1 ? 'À chaque tour' : '1 tour sur ' + n}</option>`).join('')}</select></div>
+      <button class="sw2 ${e.enabled ? 'on' : ''}" data-k="on" role="switch" aria-checked="${e.enabled}" aria-label="Diffuser ${esc(li.name)}" title="${e.enabled ? 'Activé' : 'Désactivé'}"></button></div>`;
+  }
+  function renderItemPlan(p) {
+    ipSel = new Set([...ipSel].filter(u => p.items.some(i => i.uid === u)));
+    $('#ipList').innerHTML = p.items.map(ipRow).join('');
+    fillAll($('#ipList'));
+    paintSim(); paintBulk();
+  }
+  function paintBulk() { $('#ipBulk').hidden = !ipSel.size; $('#ipBulkN').textContent = ipSel.size + ' sélectionné' + (ipSel.size > 1 ? 's' : ''); }
+  function paintSim() {
+    const p = curPl(); if (!p) return; const d = simDate(), cur = sim || { day: d.getDay(), min: d.getHours() * 60 + d.getMinutes() };
+    $('#ipSimDay').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.sd === cur.day));
+    $('#ipSimH').value = Math.floor(cur.min / 15) * 15; $('#ipSimLbl').textContent = sim ? hhmm(cur.min) : 'maintenant';
+    let n = 0;
+    p.items.forEach(e => { const r = $('#ipList').querySelector(`[data-ip="${CSS.escape(e.uid)}"]`); if (!r) return; const on = ODSchedule.isActive(e, d); if (on) n++; r.classList.toggle('simon', on); r.classList.toggle('simoff', !on); });
+    $('#ipSimRes').textContent = n ? n + ' média' + (n > 1 ? 's' : '') + ' diffusé' + (n > 1 ? 's' : '') + ' à ce moment' : 'Rien à ce moment → playlist par défaut ou écran d’attente';
+  }
+  $('#ipSimDay').addEventListener('click', e => { const b = e.target.closest('[data-sd]'); if (!b) return; const d = simDate(); sim = { day: +b.dataset.sd, min: sim ? sim.min : d.getHours() * 60 + d.getMinutes() }; paintSim(); });
+  $('#ipSimH').addEventListener('input', () => { const d = simDate(); sim = { day: sim ? sim.day : d.getDay(), min: +$('#ipSimH').value }; paintSim(); });
+  $('#ipSimNow').onclick = () => { sim = null; paintSim(); };
+  let ipTimer = null;
+  function ipCommit(msg) { clearTimeout(ipTimer); ipTimer = setTimeout(() => save(msg), 350); }
+  function ipUpdate(uid, fn, msg) {
+    const p = curPl(), i = p.items.findIndex(x => x.uid === uid); if (i < 0) return;
+    const e = JSON.parse(JSON.stringify(p.items[i])); e.schedule = e.schedule || {}; fn(e);
+    p.items[i] = cleanEntry({ ...e, schedule: cleanSchedule(e.schedule) }, p.items[i], (libItem(e.ref) || {}).type);
+    const r = $('#ipList').querySelector(`[data-ip="${CSS.escape(uid)}"]`);
+    if (r) { const t = document.createElement('div'); t.innerHTML = ipRow(p.items[i]); const nr = t.firstElementChild; const art = r.querySelector('.art'); nr.querySelector('.art').replaceWith(art); r.replaceWith(nr); }
+    paintSim(); ipCommit(msg || 'Planning enregistré');
+  }
+  function toggleDay(days, d) { let a = days && days.length ? [...days] : [...WD]; a = a.includes(d) ? a.filter(x => x !== d) : [...a, d]; return a.length === 7 ? [] : a.length ? a : [d]; }
+  $('#ipList').addEventListener('click', e => {
+    const t = e.target.closest('[data-k]'), row = e.target.closest('[data-ip]'); if (!t || !row) return; const uid = row.dataset.ip;
+    if (t.dataset.k === 'sel') { t.checked ? ipSel.add(uid) : ipSel.delete(uid); row.classList.toggle('sel', t.checked); return paintBulk(); }
+    if (t.dataset.k === 'day') return ipUpdate(uid, x => { x.schedule.days = toggleDay(x.schedule.days, +t.dataset.d); });
+    if (t.dataset.k === 'on') return ipUpdate(uid, x => { x.enabled = !x.enabled; }, 'Enregistré');
+  });
+  $('#ipList').addEventListener('change', e => {
+    const t = e.target.closest('[data-k]'), row = e.target.closest('[data-ip]'); if (!t || !row || t.dataset.k === 'sel') return;
+    if (t.dataset.k === 'every') return ipUpdate(row.dataset.ip, x => { x.every = +t.value; });
+    ipUpdate(row.dataset.ip, x => { x.schedule[t.dataset.k] = t.value; });
+  });
+  $('#ipBulk').addEventListener('click', e => {
+    const b = e.target.closest('[data-bk]'); if (!b) return; const k = b.dataset.bk;
+    if (k === 'none') { ipSel.clear(); return renderItemPlan(curPl()); }
+    const T = { morning: ['07:00', '11:00'], lunch: ['11:00', '14:00'], afternoon: ['14:00', '18:00'], evening: ['18:00', '22:00'], allday: ['', ''] };
+    const D = { all: [], week: [1, 2, 3, 4, 5], weekend: [6, 0] };
+    const p = curPl();
+    p.items = p.items.map(it => {
+      if (!ipSel.has(it.uid)) return it; const s = { ...(it.schedule || {}) }; let en = it.enabled;
+      if (T[k]) [s.startTime, s.endTime] = T[k]; else if (D[k]) s.days = D[k]; else en = k === 'on';
+      return cleanEntry({ ...it, enabled: en, schedule: cleanSchedule(s) }, it, (libItem(it.ref) || {}).type);
+    });
+    save(ipSel.size + ' média' + (ipSel.size > 1 ? 's' : '') + ' mis à jour');
+  });
   $('#plScreens').addEventListener('click', e => {
     const b = e.target.closest('[data-assign]'); if (!b) return;
     const sc = screenById(b.dataset.assign), p = curPl();
@@ -494,7 +573,7 @@ const Admin = (() => {
     await fillPreview($('#dPreview'), l);
     const w = state.settings.watermark;
     if (w.enabled && w.file) { const u = await thumbUrl(w.file); if (u) { const img = document.createElement('img'); img.className = 'wm'; img.src = u; img.alt = ''; placeWm(img, w); $('#dPreview').appendChild(img); } }
-    setSchedule(e.schedule || {});
+    setSchedule(e.schedule || {}); $('#dEvery').value = String(e.every || 1);
     updatePreview();
     $('#dlg').showModal();
   }
@@ -504,7 +583,7 @@ const Admin = (() => {
     const p = curPl(), i = p.items.findIndex(x => x.uid === e.uid); if (i < 0) return;
     const l = libItem(e.ref);
     const nm = $('#dName').value.trim(); if (nm) l.name = nm.slice(0, 120);
-    p.items[i] = cleanEntry({ enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: $('#dWm').checked, schedule: formSchedule() }, p.items[i], l.type);
+    p.items[i] = cleanEntry({ every: +$('#dEvery').value, enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: $('#dWm').checked, schedule: formSchedule() }, p.items[i], l.type);
     save('Enregistré · appliqué au prochain passage');
   });
   $('#dDelete').onclick = () => {
