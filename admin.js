@@ -547,6 +547,7 @@ const Admin = (() => {
     if (view.type === 'effects' && v.type && v.type !== 'effects') FX.leave();
     const before = navKey(view);
     view = { ...view, ...v };
+    document.body.classList.remove('menu-open');
     document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'v-' + view.type; });
     render();
     const after = navKey(view);
@@ -573,6 +574,10 @@ const Admin = (() => {
     const ok = f.querySelector('button[value=save], button[value=ok], button.primary[value]'); if (!ok) return;
     e.preventDefault(); ok.click();
   });
+  // Menu en tiroir sur téléphone
+  const setMenu = o => { document.body.classList.toggle('menu-open', o); $('#menuBtn').setAttribute('aria-expanded', o); };
+  $('#menuBtn').onclick = () => setMenu(!document.body.classList.contains('menu-open'));
+  $('#menuBack').onclick = () => setMenu(false);
   // Filet de sécurité pour les clics : si le bouton a bougé ou a été redessiné entre l'appui et le relâchement,
   // le navigateur n'envoie pas de « click ». On le renvoie nous-mêmes, une seule fois.
   (() => {
