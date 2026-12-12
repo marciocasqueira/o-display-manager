@@ -22,7 +22,7 @@ const EVENTS = [
   ['S', 'Emplacement des médias'], ['S', 'Affichage'], ['F', '25 palettes claires et 25 sombres'], ['S', 'Connexion Microsoft'], ['F', 'Connexion Microsoft'],
   ['S', 'Connexions IA'], ['F', 'Clés IA (Anthropic, OpenAI)'], ['S', 'Sauvegarde des données'], ['F', 'Sauvegarde et restauration OneDrive'],
   ['R', 'Contraste des boutons et boutons désactivés'], ['F', 'Logos personnalisés'], ['F', 'Logos fournis'], ['F', 'Publication de l’icône sur GitHub'],
-  ['F', 'Numéro de version et historique'], ['R', 'Numérotation : remise à zéro des chiffres suivants'], ['R', 'Lien « Obtenir une clé » Anthropic mis à jour'], ['F', 'Bascule clair / sombre en bas du menu'],
+  ['F', 'Numéro de version et historique'], ['R', 'Numérotation : remise à zéro des chiffres suivants'], ['R', 'Lien « Obtenir une clé » Anthropic mis à jour'], ['F', 'Bascule clair / sombre en bas du menu'], ['F', 'Écran d’attente personnalisable (image, fond, cadrage, texte)'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

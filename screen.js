@@ -35,12 +35,11 @@ const Screen = (() => {
     else { el.style[w.position.startsWith('top') ? 'top' : 'bottom'] = m; el.style[w.position.endsWith('left') ? 'left' : 'right'] = m; }
     el.style.opacity = w.opacity ?? .85;
   }
+  let fbUrl = { name: '', url: '' };
   async function showFallback() {
-    const s = settings(), w = s.watermark;
-    $('#fbText').textContent = s.fallbackText || 'Bienvenue';
-    $('#fbSub').textContent = s.storeName || '';
-    const logo = w.file ? await wmUrl(w.file) : '';
-    $('#fbLogo').hidden = !logo; if (logo) $('#fbLogo').src = logo;
+    const s = settings(), fi = s.fallback && s.fallback.image;
+    if (fi !== fbUrl.name) { if (fbUrl.url) URL.revokeObjectURL(fbUrl.url); fbUrl = { name: fi, url: '' }; if (fi) { try { fbUrl.url = URL.createObjectURL(await playFile(fi)); } catch {} } }
+    paintFallback($('#fallback'), s, fbUrl.url, 'vw');
     $('#fallback').classList.add('show');
     $('#wm').style.opacity = 0;
     ['A', 'B'].forEach(id => { const l = $('#' + id); l.classList.remove('show'); stopLayer(l); });

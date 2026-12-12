@@ -31,6 +31,7 @@ const MOVES = {
 const DEFAULT_SETTINGS = {
   storeName: 'O Délices', defaultImageDuration: 10, transition: 'fade', transitionDuration: 1, sound: false, fallbackText: 'Bienvenue',
   watermark: { enabled: false, file: '', position: 'bottom-right', opacity: 0.85, size: 12, margin: 3 },
+  fallback: { image: '', bg: '#000000', fit: 'contain', size: 40, showText: true, textColor: '#FFFFFF', textPos: 'bottom' },
   branding: { logoLarge: 'builtin:horizontal', logoLargeDark: '', logoSmall: 'builtin:icone', bannerBg: 'none' },
 };
 
@@ -168,10 +169,38 @@ function editOverlays(e, unit = 'vw') {
   return out;
 }
 
+// Écran d'attente : fond, image et texte (unit : vw sur l'écran, cqw dans un aperçu)
+const FIT_LABELS = { contain: 'Ajuster', cover: 'Remplir', fill: 'Étirer', center: 'Centrer', tile: 'Mosaïque' };
+function paintFallback(el, s, url, unit = 'vw') {
+  const fb = s.fallback || DEFAULT_SETTINGS.fallback;
+  el.innerHTML = ''; el.style.background = fb.bg;
+  if (url) {
+    const d = document.createElement('div'), sz = Math.max(2, fb.size);
+    d.style.cssText = `position:absolute;inset:0;background-image:url("${url}");background-position:center;background-repeat:no-repeat`;
+    d.style.backgroundSize = { contain: 'contain', cover: 'cover', fill: '100% 100%', center: 'contain', tile: `${sz / 2.5}% auto` }[fb.fit] || 'contain';
+    if (fb.fit === 'tile') d.style.backgroundRepeat = 'repeat';
+    if (fb.fit === 'contain' || fb.fit === 'center') {
+      const txt = fb.showText && fb.textPos !== 'center', side = fb.fit === 'center' ? (100 - sz) / 2 : 6;
+      d.style.inset = `${txt && fb.textPos === 'top' ? 24 : 7}% ${side}% ${txt && fb.textPos === 'bottom' ? 24 : 7}% ${side}%`;
+    }
+    el.appendChild(d);
+  }
+  if (fb.showText && (s.fallbackText || s.storeName)) {
+    const t = document.createElement('div');
+    const pos = !url || fb.textPos === 'center' ? 'top:50%;transform:translateY(-50%)' : fb.textPos === 'top' ? 'top:6%' : 'bottom:6%';
+    t.style.cssText = `position:absolute;left:5%;right:5%;${pos};text-align:center;color:${fb.textColor};font-family:Inter,-apple-system,sans-serif`;
+    const h = document.createElement('div'); h.textContent = s.fallbackText || ''; h.style.cssText = `font-weight:700;font-size:${url ? 4.5 : 6}${unit};letter-spacing:-.02em;line-height:1.1`;
+    const p = document.createElement('div'); p.textContent = s.storeName || ''; p.style.cssText = `font-weight:500;font-size:${url ? 1.4 : 1.6}${unit};opacity:.7;margin-top:.6em`;
+    if (h.textContent) t.appendChild(h); if (p.textContent) t.appendChild(p);
+    el.appendChild(t);
+  }
+}
+
 function normalize(s) {
   s = s && typeof s === 'object' ? s : {};
   const set = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
   set.watermark = { ...DEFAULT_SETTINGS.watermark, ...((s.settings || {}).watermark || {}) };
+  set.fallback = { ...DEFAULT_SETTINGS.fallback, ...((s.settings || {}).fallback || {}) };
   set.branding = { ...DEFAULT_SETTINGS.branding, ...((s.settings || {}).branding || {}) };
   let library = Array.isArray(s.library) ? s.library.filter(x => x && x.id) : [];
   let screens = Array.isArray(s.screens) ? s.screens.filter(x => x && x.id) : [];
@@ -239,6 +268,7 @@ const Cache = {
     const s = new Set();
     state.screens.forEach(sc => { const p = playlistOf(sc); if (p) p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }); });
     const w = state.settings.watermark.file; if (w) s.add(w);
+    const fi = state.settings.fallback.image; if (fi) s.add(fi);
     return s;
   },
   async run() {

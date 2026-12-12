@@ -774,7 +774,7 @@ const Admin = (() => {
     }
     function display() {
       const mode = lsGet('odm-theme') || 'auto', pl = lsGet('odm-pal-light') || PALETTES.light[0].id, pd = lsGet('odm-pal-dark') || PALETTES.dark[0].id, s = state.settings;
-      const br = s.branding;
+      const br = s.branding, fb = { ...s.fallback };
       const slot = (k, cls = '') => `<div class="logoslot ${cls}" data-slot="${k}">${br[k] ? '' : 'Aucun'}</div>`;
       const logoBtns = k => `<label class="btn">Importer…<input type="file" accept="image/*" hidden data-logo="${k}"></label>${br[k] ? `<button class="btn danger" data-logo-del="${k}">Retirer</button>` : ''}`;
       const picks = (k, kind) => `<div class="logopick">${Object.entries(kind === 'small' ? LOGOS.small : LOGOS.large).map(([id, L]) => `<button type="button" class="${br[k] === 'builtin:' + id ? 'on' : ''}" data-builtin="${k}:${id}" title="${esc(L.name)}" aria-label="Logo fourni : ${esc(L.name)}">${L.svg()}</button>`).join('')}</div>`;
@@ -803,17 +803,34 @@ const Admin = (() => {
         ${h2('Palette du thème sombre')}<div class="pals">${PALETTES.dark.map(p => palCard(p, p.id === pd, 'dark')).join('')}</div>
         ${h2('Diffusion sur les écrans')}<div class="group">
           ${line('Nom de la boutique', 'Affiché sur l’écran d’attente', `<input id="sName" value="${esc(s.storeName)}" aria-label="Nom de la boutique">`)}
-          ${line('Texte de l’écran d’attente', 'Quand rien n’est programmé', `<input id="sFallback" value="${esc(s.fallbackText)}" aria-label="Texte de l’écran d’attente">`)}
           ${line('Durée d’une photo', 'En secondes, par défaut', `<input type="number" id="sDur" min="2" max="3600" value="${s.defaultImageDuration}" aria-label="Durée d’une photo">`)}
           ${line('Transition', '', `<select id="sTrans" aria-label="Transition"><option value="fade" ${s.transition === 'fade' ? 'selected' : ''}>Fondu enchaîné</option><option value="none" ${s.transition === 'none' ? 'selected' : ''}>Coupe franche</option></select>`)}
           ${line('Durée du fondu', 'En secondes', `<input type="number" id="sTransDur" min="0" max="5" step="0.1" value="${s.transitionDuration}" aria-label="Durée du fondu">`)}
           ${line('Son des vidéos', '', sw('sSound', s.sound, 'Son des vidéos'))}
-        </div><div><button class="btn primary" id="sSave">Enregistrer</button></div>
+        </div>
+        ${h2('Écran d’attente')}
+        <div class="subt" style="margin:-4px 0 4px">Affiché quand rien n’est programmé sur un écran.</div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="fbprev" id="fbPrev"></div>
+          <div class="group">
+            ${line('Image ou logo', fb.image ? esc(fb.image.replace(/^_attente-\w+-/, '')) : 'Aucune', `<label class="btn">Importer…<input type="file" accept="image/*" hidden id="fbFile"></label>${fb.image ? '<button class="btn danger" id="fbDel">Retirer</button>' : ''}`)}
+            ${line('Ou une photo de la bibliothèque', '', `<select id="fbLib" aria-label="Photo de la bibliothèque"><option value="">—</option>${state.library.filter(l => l.type === 'image' && !l.edits).map(l => `<option value="${esc(l.file)}" ${fb.image === l.file ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>`)}
+            ${line('Cadrage', '', `<select id="fbFit" aria-label="Cadrage">${Object.entries(FIT_LABELS).map(([k, n]) => `<option value="${k}" ${fb.fit === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+            <div class="line" id="fbSizeLine" ${['center', 'tile'].includes(fb.fit) ? '' : 'hidden'}><div class="lbl">Taille<small id="fbSizeV">${fb.size} % de la largeur</small></div><input type="range" id="fbSize" min="5" max="100" value="${fb.size}" style="width:200px;accent-color:var(--blue)" aria-label="Taille"></div>
+            ${line('Couleur de fond', '', `<div class="swatches" id="fbBg">${['#000000', '#FFFFFF', '#1C1C1E', '#F5F0E8', '#2B1A12', '#0B2545', '#1F3D2B', '#6B1E2E', '#C9963A'].map(c => `<button type="button" data-bg="${c}" style="background:${c}" class="${fb.bg.toUpperCase() === c ? 'on' : ''}" aria-label="Fond ${c}"></button>`).join('')}<input type="color" id="fbBgPick" value="${esc(fb.bg)}" aria-label="Autre couleur"></div>`)}
+            ${line('Afficher le texte', '', sw('fbText', fb.showText, 'Afficher le texte'))}
+            ${line('Texte', '', `<input id="sFallback" value="${esc(s.fallbackText)}" aria-label="Texte de l’écran d’attente">`)}
+            ${line('Position du texte', '', `<select id="fbPos" aria-label="Position du texte"><option value="top" ${fb.textPos === 'top' ? 'selected' : ''}>En haut</option><option value="center" ${fb.textPos === 'center' ? 'selected' : ''}>Au centre</option><option value="bottom" ${fb.textPos === 'bottom' ? 'selected' : ''}>En bas</option></select>`)}
+            ${line('Couleur du texte', '', `<input type="color" id="fbTextColor" value="${esc(fb.textColor)}" style="min-width:0;width:44px;height:32px;padding:0;border:0;background:none" aria-label="Couleur du texte">`)}
+          </div>
+        </div>
+        <div><button class="btn primary" id="sSave">Enregistrer</button></div>
         ${h2('Cet ordinateur')}<div class="group">
           ${line('Lancer les écrans à l’ouverture', 'Pour le PC de la boutique. Autorise les fenêtres pop-up pour ce site.', sw('autostart', lsGet('odm-autostart') === '1', 'Lancer les écrans à l’ouverture'))}
           ${line('Écrans branchés', displays.length ? esc(displays.map(displayName).join(' — ')) : 'Pour choisir sur quel écran s’affiche chaque playlist', '<button class="btn" id="detect">Détecter</button>')}
           ${deferred ? line('Installer l’application', 'Une icône sur le bureau, une fenêtre à part', '<button class="btn primary" id="installBtn">Installer</button>') : ''}
         </div>`;
+      fbDraft = { ...fb }; paintFbPrev();
       body().querySelectorAll('[data-slot]').forEach(async el => { const f = br[el.dataset.slot]; if (!f) return; const L = LOGOS.isBuiltin(f) && LOGOS.get(el.dataset.slot === 'logoSmall' ? 'small' : 'large', f); if (L) { el.innerHTML = L.svg(); return; } const u = await thumbUrl(f); if (u) el.innerHTML = `<img src="${u}" alt="">`; });
     }
     // --- Connexion Microsoft
@@ -887,6 +904,14 @@ const Admin = (() => {
         } catch { toast('Copie du logo impossible'); }
         return;
       }
+      if (t.id === 'fbFile') {
+        const f = t.files[0]; t.value = ''; if (!f) return;
+        if (kindOf(f.name) !== 'image') return toast('Choisis une image');
+        const name = '_attente-' + Date.now().toString(36) + '-' + f.name.replace(/[\\/:*?"<>|]/g, '-');
+        try { await copyIn(f, name); const old = state.settings.fallback.image; state.settings.fallback = { ...fbDraft, image: name }; if (old && old.startsWith('_attente-')) { try { await lib.removeEntry(old); } catch {} } await save('Image de l’écran d’attente enregistrée'); } catch { toast('Copie impossible'); }
+        return;
+      }
+      if (t.id === 'fbLib') { fbDraft.image = t.value; paintFbPrev(); return; }
       if (t.id === 'bannerBg') { state.settings.branding.bannerBg = t.value; brandKey = null; return save('Enregistré'); }
       if (t.id === 'autostart') { lsSet('odm-autostart', t.checked ? '1' : null); toast(t.checked ? 'Les écrans s’ouvriront au lancement' : 'Lancement automatique désactivé'); }
       if (view.tab === 'backup' && (t.dataset.bkAcc !== undefined || ['bkFolder', 'bkMedia', 'bkAuto', 'bkTime'].includes(t.id))) { bkSave(); toast('Réglages de sauvegarde enregistrés'); }
@@ -896,6 +921,8 @@ const Admin = (() => {
       const th = t.dataset.themeSet; if (th) { lsSet('odm-theme', th === 'auto' ? null : th); Appearance.apply(); brandKey = null; return Admin_render(); }
       if (t.dataset.logoDel) { const k = t.dataset.logoDel, old = state.settings.branding[k]; state.settings.branding[k] = ''; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo retiré'); }
       if (t.dataset.builtin) { const [k, id] = t.dataset.builtin.split(':'), old = state.settings.branding[k]; state.settings.branding[k] = 'builtin:' + id; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo choisi'); }
+      if (t.dataset.bg) { autoText(t.dataset.bg); fbDraft.bg = t.dataset.bg; document.querySelectorAll('#fbBg [data-bg]').forEach(b => b.classList.toggle('on', b === t)); $('#fbBgPick').value = t.dataset.bg; return paintFbPrev(); }
+      if (t.id === 'fbDel') { const old = state.settings.fallback.image; state.settings.fallback = { ...fbDraft, image: '' }; if (old && old.startsWith('_attente-')) { try { await lib.removeEntry(old); } catch {} } return save('Image retirée'); }
       if (t.id === 'genIcons') return genIcons(false);
       if (t.id === 'pubIcons') { GH.setConf({ repo: $('#ghRepo').value.trim(), token: $('#ghToken').value.trim() }); return genIcons(true); }
       const pal = t.dataset.pal; if (pal) { const [w, id] = pal.split(':'); lsSet(w === 'light' ? 'odm-pal-light' : 'odm-pal-dark', id); if ((lsGet('odm-theme') || 'auto') !== (w === 'light' ? 'light' : 'dark')) { const dark = w === 'dark'; if (Appearance.apply().dark !== dark) toast('Palette enregistrée · elle s’appliquera en thème ' + (dark ? 'sombre' : 'clair')); } Appearance.apply(); brandKey = null; return Admin_render(); }
@@ -904,7 +931,8 @@ const Admin = (() => {
         case 'rescan': sizeCache.clear(); state = await readConfig(); await syncLibrary(); Admin_render(); return toast('Bibliothèque actualisée');
         case 'cachePick': try { const h = await window.showDirectoryPicker({ id: 'odm-cache', mode: 'readwrite', startIn: 'videos' }); if (lib && await h.isSameEntry(lib)) return toast('Choisis un dossier différent de la bibliothèque'); cache = h; await kvSet('cache', h); render(); toast('Copie locale activée'); Cache.run(); } catch (err) { if (err.name !== 'AbortError') toast('Impossible d’utiliser ce dossier'); } return;
         case 'cacheOff': cache = null; await kvSet('cache', undefined); render(); return toast('Copie locale désactivée · le dossier n’est pas effacé');
-        case 'sSave': Object.assign(state.settings, { storeName: $('#sName').value.slice(0, 80), fallbackText: $('#sFallback').value.slice(0, 120), defaultImageDuration: Math.min(3600, Math.max(2, +$('#sDur').value || 10)), transition: $('#sTrans').value, transitionDuration: Math.min(5, Math.max(0, +$('#sTransDur').value || 0)), sound: $('#sSound').checked }); return save('Réglages enregistrés');
+        case 'sSave': if (fbDraft) { const old = state.settings.fallback.image; if (old && old !== fbDraft.image && old.startsWith('_attente-')) { try { await lib.removeEntry(old); } catch {} } state.settings.fallback = { ...fbDraft }; }
+          Object.assign(state.settings, { storeName: $('#sName').value.slice(0, 80), fallbackText: $('#sFallback').value.slice(0, 120), defaultImageDuration: Math.min(3600, Math.max(2, +$('#sDur').value || 10)), transition: $('#sTrans').value, transitionDuration: Math.min(5, Math.max(0, +$('#sTransDur').value || 0)), sound: $('#sSound').checked }); return save('Réglages enregistrés');
         case 'detect': if (!('getScreenDetails' in window)) return toast('Détection disponible dans Edge ou Chrome'); if (await loadDisplays(true)) { render(); toast(displays.length + ' écran(s) détecté(s)'); } else toast('Autorisation refusée'); return;
         case 'installBtn': if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; return render();
         case 'msSaveCfg': MS.setCfg({ clientId: $('#msClient').value.trim(), tenant: $('#msTenant').value }); toast('Enregistré'); return render();
@@ -926,6 +954,27 @@ const Admin = (() => {
         try { await AI.test(id); st.textContent = '✓ Connexion réussie'; } catch (err) { st.textContent = '⚠ ' + err.message; }
       }
     });
+    // Écran d'attente : brouillon modifié en direct, enregistré avec « Enregistrer »
+    let fbDraft = null;
+    async function paintFbPrev() {
+      const el = $('#fbPrev'); if (!el || !fbDraft) return;
+      const url = fbDraft.image ? await thumbUrl(fbDraft.image) : '';
+      paintFallback(el, { ...state.settings, fallbackText: ($('#sFallback') || {}).value ?? state.settings.fallbackText, storeName: ($('#sName') || {}).value ?? state.settings.storeName, fallback: fbDraft }, url, 'cqw');
+    }
+    // Garde le texte lisible : blanc sur fond foncé, presque noir sur fond clair
+    function autoText(bg) {
+      const n = parseInt(bg.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+      const cur = fbDraft.textColor.toUpperCase();
+      if (cur === '#FFFFFF' || cur === '#1D1D1F') { fbDraft.textColor = lum > 0.6 ? '#1D1D1F' : '#FFFFFF'; const i = $('#fbTextColor'); if (i) i.value = fbDraft.textColor; }
+    }
+    function fbRead() {
+      if (!fbDraft) return;
+      fbDraft.fit = $('#fbFit').value; fbDraft.size = +$('#fbSize').value; fbDraft.showText = $('#fbText').checked;
+      fbDraft.textPos = $('#fbPos').value; fbDraft.textColor = $('#fbTextColor').value;
+      $('#fbSizeLine').hidden = !['center', 'tile'].includes(fbDraft.fit); $('#fbSizeV').textContent = fbDraft.size + ' % de la largeur';
+      paintFbPrev();
+    }
+    body().addEventListener('input', e => { if (view.tab === 'display' && fbDraft && ['fbFit', 'fbSize', 'fbText', 'fbPos', 'fbTextColor', 'sFallback', 'sName', 'fbBgPick'].includes(e.target.id)) { if (e.target.id === 'fbBgPick') { autoText(e.target.value); fbDraft.bg = e.target.value; document.querySelectorAll('#fbBg [data-bg]').forEach(b => b.classList.remove('on')); } fbRead(); } });
     // Icônes de l'application (menu Démarrer, barre des tâches) à partir du petit logo
     async function logoBitmap(v) {
       if (LOGOS.isBuiltin(v)) { const L = LOGOS.get('small', v); const img = new Image(); img.src = LOGOS.dataUrl(L.svg().replace('<svg ', '<svg width="1024" height="1024" ')); await img.decode(); return img; }
