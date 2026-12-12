@@ -92,6 +92,7 @@ const Admin = (() => {
   const fillAll = root => root.querySelectorAll('.art[data-ref], .mosaic > div[data-ref]').forEach(fillArt);
   const versionTag = l => l.edits ? ' · retouché' : '';
 
+  let aiTab = 'anthropic';
   // ---------- Dépenses IA ----------
   const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   AI.onUsage = (p, use, cost) => {
@@ -163,7 +164,6 @@ const Admin = (() => {
   const TABS = {
     medias: [['Bibliothèque', { type: 'library' }], ['Atelier de retouche', { type: 'effects' }]],
     habillage: [['Écran d’attente', { type: 'settings', tab: 'waiting' }], ['Filigrane', { type: 'watermark' }]],
-    parametres: [['Lecture', { type: 'settings', tab: 'output' }], ['Stockage', { type: 'settings', tab: 'media' }], ['Apparence', { type: 'settings', tab: 'display' }], ['Compte Microsoft', { type: 'settings', tab: 'ms' }], ['Sauvegarde', { type: 'settings', tab: 'backup' }], ['Intelligence artificielle', { type: 'settings', tab: 'ai' }]]
   };
   const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab);
   function renderTabs() {
@@ -229,10 +229,12 @@ const Admin = (() => {
     }, true);
   })();
   // Menu : la page s'ouvre dès l'appui (pas d'attente du relâchement), le clavier reste géré par « click »
+  // Sous-rubriques de Paramètres, directement dans le menu
+  function goSet(btn) { go({ type: 'settings', tab: btn.dataset.setTab }); }
   function goSec(btn) { const sec = btn.dataset.sec; if (secOf(view) === sec && TABS[sec]) return; go({ ...SEC_HOME[sec], id: null }); }
   const side = document.querySelector('.side');
-  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec]'); if (!b) return; b._pd = Date.now(); goSec(b); });
-  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } goSec(b); });
+  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec], .subitem[data-set-tab]'); if (!b) return; b._pd = Date.now(); b.dataset.setTab ? goSet(b) : goSec(b); });
+  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec], .subitem[data-set-tab]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } b.dataset.setTab ? goSet(b) : goSec(b); });
   let brandKey = null, favKey = null;
   async function renderBrand() {
     const b = state.settings.branding, dark = document.documentElement.dataset.theme === 'dark';
@@ -258,6 +260,7 @@ const Admin = (() => {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderThemeSw());
   function renderSide() {
     renderBrand(); renderThemeSw();
+    document.querySelectorAll('#setSub .subitem').forEach(b => { const on = view.type === 'settings' && b.dataset.setTab === view.tab; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
     const cur = secOf(view); document.querySelectorAll('#menu .item').forEach(b => { const on = b.dataset.sec === cur; if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
     const nLive = state.screens.filter(s => liveOf(s.id)).length;
     const cc = { ecrans: nLive ? '' : state.screens.length, planning: '', medias: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
@@ -1260,15 +1263,19 @@ const Admin = (() => {
     }
     // --- Connexions IA
     function ai() {
-      body().innerHTML = `<div class="note">Les clés sont enregistrées <b>uniquement sur cet ordinateur</b>, jamais dans le dossier de la bibliothèque ni sur GitHub. L’utilisation de ces services est facturée par chaque fournisseur, à l’usage.</div>
-        ${Object.entries(AI.PROVIDERS).map(([id, p]) => { const g = AI.get(id); return `${h2(esc(p.name))}<div class="group">
+      const ids = Object.keys(AI.PROVIDERS); if (!ids.includes(aiTab)) aiTab = ids[0];
+      const p = AI.PROVIDERS[aiTab], g = AI.get(aiTab);
+      body().innerHTML = `${costsHtml()}
+        <h2 style="font-size:17px;margin-top:14px">Clés d’API</h2>
+        <div class="note">Les clés sont enregistrées <b>uniquement sur cet ordinateur</b>, jamais dans le dossier de la bibliothèque ni sur GitHub. Chaque service est facturé par son fournisseur, à l’usage.</div>
+        <div class="seg aiseg" id="aiSeg">${ids.map(id => `<button data-ai-tab="${id}" class="${id === aiTab ? 'on' : ''}">${esc(AI.PROVIDERS[id].name)}${AI.ready(id) ? ' ✓' : ''}</button>`).join('')}</div>
+        <div class="group">
           ${line('Utilisé pour', esc(p.use), `<a class="link" href="${p.keyUrl}" target="_blank" rel="noopener">Obtenir une clé ›</a>`)}
-          ${line('Clé d’API', g.key ? 'Enregistrée' : 'Non renseignée', `<input type="password" data-ai-key="${id}" value="${esc(g.key)}" placeholder="Colle ta clé ici" autocomplete="off" aria-label="Clé ${esc(p.name)}">`)}
-          ${line('Modèle', 'Laisse la valeur proposée si tu ne sais pas', `<input data-ai-model="${id}" value="${esc(g.model)}" aria-label="Modèle ${esc(p.name)}">`)}
-          ${line('Vérifier la connexion', `<span data-ai-st="${id}"></span>`, `<button class="btn" data-ai-test="${id}">Tester</button>`)}
-        </div>`; }).join('')}
-        <div><button class="btn primary" id="aiSave">Enregistrer les clés</button></div>
-        ${costsHtml()}`;
+          ${line('Clé d’API', g.key ? 'Enregistrée' : 'Non renseignée', `<input type="password" data-ai-key="${aiTab}" value="${esc(g.key)}" placeholder="Colle ta clé ici" autocomplete="off" aria-label="Clé ${esc(p.name)}">`)}
+          ${line('Modèle', 'Laisse la valeur proposée si tu ne sais pas', `<input data-ai-model="${aiTab}" value="${esc(g.model)}" aria-label="Modèle ${esc(p.name)}">`)}
+          ${line('Vérifier la connexion', `<span data-ai-st="${aiTab}"></span>`, `<button class="btn" data-ai-test="${aiTab}">Tester</button>`)}
+        </div>
+        <div><button class="btn primary" id="aiSave">Enregistrer la clé</button></div>`;
     }
     // --- Sauvegarde des données
     async function backup() {
@@ -1323,6 +1330,7 @@ const Admin = (() => {
     });
     body().addEventListener('click', async e => {
       const t = e.target.closest('button, a'); if (!t) return;
+      if (t.dataset.aiTab) { aiTab = t.dataset.aiTab; return render(); }
       const th = t.dataset.themeSet; if (th) { lsSet('odm-theme', th === 'auto' ? null : th); Appearance.apply(); brandKey = null; return Admin_render(); }
       if (t.dataset.unhide) { state.hiddenFiles = (state.hiddenFiles || []).filter(f => f !== t.dataset.unhide); await syncLibrary(); return save('Fichier réaffiché dans la bibliothèque'); }
       if (t.dataset.logoDel) { const k = t.dataset.logoDel, old = state.settings.branding[k]; state.settings.branding[k] = ''; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo retiré'); }
@@ -1346,7 +1354,7 @@ const Admin = (() => {
         case 'installBtn': if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; return render();
         case 'msSaveCfg': MS.setCfg({ clientId: $('#msClient').value.trim(), tenant: $('#msTenant').value }); toast('Enregistré'); return render();
         case 'msLogin': MS.setCfg({ clientId: $('#msClient').value.trim(), tenant: $('#msTenant').value }); try { const a = await MS.login(); toast('Connecté : ' + a.username); } catch (err) { toast('Connexion impossible : ' + (err.errorMessage || err.message || err)); } return render();
-        case 'aiSave': { const c = AI.conf(); document.querySelectorAll('[data-ai-key]').forEach(i => { const id = i.dataset.aiKey; c[id] = { ...(c[id] || {}), key: i.value.trim(), model: document.querySelector(`[data-ai-model="${id}"]`).value.trim() || AI.PROVIDERS[id].model }; }); AI.setConf(c); toast('Clés enregistrées sur cet ordinateur'); return render(); }
+        case 'aiSave': { const c = AI.conf(); document.querySelectorAll('[data-ai-key]').forEach(i => { const id = i.dataset.aiKey; c[id] = { ...(c[id] || {}), key: i.value.trim(), model: document.querySelector(`[data-ai-model="${id}"]`).value.trim() || AI.PROVIDERS[id].model }; }); AI.setConf(c); toast('Clé enregistrée sur cet ordinateur'); return render(); }
         case 'bkNow': bkSave(); $('#bkStatus').textContent = 'Sauvegarde en cours…'; { const r = await Backup.run(s => { const el = $('#bkStatus'); if (el) el.textContent = s; }); toast(r.ok ? 'Sauvegarde terminée' : 'Sauvegarde : ' + r.msg); } return render();
         case 'bkRestore': case 'bkRestoreAll': {
           const acc = (await MS.accounts()).find(a => a.homeAccountId === $('#bkFrom').value); if (!acc) return;
