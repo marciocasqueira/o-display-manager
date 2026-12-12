@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #FFFFFF; --side: #F5F5F7; --line: #E5E5EA; --ink: #1D1D1F; --sub: #6E6E73; --faint: #8E8E93;
@@ -61,6 +61,8 @@
   /* ---------- Contrôles ---------- */
   .btn { height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--fill); font-weight: 500; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .btn:hover { filter: brightness(.97); }
+  .btn:disabled { opacity: .4; cursor: default; filter: none; }
+  .group .btn:not(.primary), .tool .chip:not(.on), .note .btn:not(.primary) { background: var(--bg); }
   .btn.primary { background: var(--blue); color: var(--blue-ink); font-weight: 600; }
   .btn.danger { color: var(--red); }
   .btn.big { height: 44px; padding: 0 22px; font-size: 15px; }
@@ -140,6 +142,49 @@
   .up { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--sub); }
   .up .bar { flex: 1; max-width: 360px; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
   .up .bar i { display: block; height: 100%; width: 0; background: var(--blue); transition: width .2s; }
+
+  /* ---------- Onglets, mosaïques, palettes, atelier ---------- */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tabs button { border: 0; background: none; padding: 10px 4px; margin-right: 18px; font-size: 14px; font-weight: 500; color: var(--sub); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--blue); }
+  .mosaic { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; }
+  .mosaic > div { position: relative; overflow: hidden; background: var(--sel); }
+  .mosaic img, .mosaic video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+  .pal { border: 0; padding: 0; background: none; cursor: pointer; display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 12px; font-weight: 500; color: var(--ink); }
+  .pal .sw { height: 64px; border-radius: 12px; overflow: hidden; display: grid; grid-template-columns: 34% 1fr; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .pal .sw i { display: block; }
+  .pal .sw b { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 10px; }
+  .pal .sw b u { display: block; height: 6px; border-radius: 3px; text-decoration: none; }
+  .pal.on .sw { box-shadow: 0 0 0 3px var(--blue); }
+  .note { background: var(--fill); border-radius: 12px; padding: 12px 14px; font-size: 13px; color: var(--sub); line-height: 1.5; }
+  .note b { color: var(--ink); }
+  .note ol { margin: 6px 0 0; padding-left: 18px; }
+  .copy { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; user-select: all; }
+  .fx { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+  .fx .stage { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 16px; overflow: hidden; }
+  .fx .stage .wrap { position: absolute; inset: 0; }
+  .fx .stage video, .fx .stage .img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background-size: contain; background-position: center; background-repeat: no-repeat; }
+  .fx .tools { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 120px); overflow-y: auto; padding-right: 4px; position: sticky; top: 20px; }
+  .tool { background: var(--fill); border-radius: 14px; }
+  .tool > summary { list-style: none; cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .tool > summary::-webkit-details-marker { display: none; }
+  .tool > summary::after { content: '›'; margin-left: auto; color: var(--faint); transition: transform .15s; font-size: 18px; }
+  .tool[open] > summary::after { transform: rotate(90deg); }
+  .tool .in { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .sl { display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 10px; font-size: 13px; color: var(--sub); }
+  .sl input { width: 100%; accent-color: var(--blue); }
+  .sl output { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tl { position: relative; height: 54px; border-radius: 10px; background: var(--fill); overflow: hidden; touch-action: none; user-select: none; }
+  .tl .keep { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--blue) 18%, transparent); border: 2px solid var(--blue); border-radius: 10px; box-sizing: border-box; }
+  .tl .h { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; display: flex; align-items: center; justify-content: center; }
+  .tl .h::after { content: ''; width: 4px; height: 24px; border-radius: 2px; background: var(--blue); }
+  .tl .ph { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); pointer-events: none; }
+  .strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+  .strip .card { width: 132px; flex: none; }
+  .strip .card .art { border-radius: 10px; }
+  .strip .card.sel .art { outline: 3px solid var(--blue); outline-offset: 2px; }
+  @media (max-width: 1100px) { .fx { grid-template-columns: 1fr; } .fx .tools { position: static; max-height: none; } }
 
   /* ---------- Feuilles (dialogues) ---------- */
   dialog { border: 0; border-radius: 18px; padding: 0; width: min(620px, 94vw); max-height: 90vh; background: var(--sheet); color: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.3); }
@@ -246,11 +291,16 @@
       <div class="sec">Écrans</div>
       <div id="sideScreens"></div>
       <button class="nav muted" id="addScreen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Ajouter un écran</button>
+      <div class="sec">Mes playlists</div>
+      <button class="nav" data-view="playlists"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"></path><path d="M17 14v6l4-3z"></path></svg>Mes playlists<span class="count" data-count="playlists"></span></button>
+      <button class="nav" id="newPlaylist"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nouvelle playlist</button>
+      <div id="sidePlaylists"></div>
       <div class="sec">Bibliothèque</div>
       <button class="nav" data-view="library" data-filter="all"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg>Tout<span class="count" data-count="all"></span></button>
       <button class="nav" data-view="library" data-filter="video"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="M16 10l5-3v10l-5-3"></path></svg>Vidéos<span class="count" data-count="video"></span></button>
       <button class="nav" data-view="library" data-filter="image"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="8.5" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg>Photos<span class="count" data-count="image"></span></button>
       <button class="nav" data-view="library" data-filter="youtube"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>Liens YouTube<span class="count" data-count="youtube"></span></button>
+      <button class="nav" data-view="effects"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="7" r="2.5"></circle><circle cx="6" cy="17" r="2.5"></circle><path d="M8 8.5L20 17M8 15.5L20 7"></path></svg>Effets</button>
       <div class="sec">Habillage</div>
       <button class="nav" data-view="watermark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-9.8z"></path></svg>Filigrane</button>
       <div class="foot"><button class="nav" data-view="settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"></path></svg>Réglages</button></div>
@@ -274,10 +324,30 @@
         </div>
         <div id="scHero"></div>
         <div style="display:flex;flex-direction:column;gap:14px">
-          <div class="between"><h2>Liste de diffusion</h2><span class="subt" id="scLoop" style="margin:0"></span></div>
-          <div class="cards" id="items"></div>
+          <div class="between"><h2>Playlist diffusée</h2><button class="link" id="scEditPl">Modifier la playlist</button></div>
+          <div class="chips" id="scPlaylists"></div>
+          <div class="cards" id="scPreview"></div>
         </div>
       </section>
+
+      <!-- Mes playlists -->
+      <section class="view" id="v-playlists" hidden>
+        <div class="head"><div><h1>Mes playlists</h1><div class="subt" id="plsSub"></div></div><div class="row"><button class="btn primary" id="plsNew">Nouvelle playlist</button></div></div>
+        <div class="cards" id="plsGrid"></div>
+      </section>
+
+      <!-- Une playlist -->
+      <section class="view" id="v-playlist" hidden>
+        <div class="head">
+          <div><h1 id="plTitle"></h1><div class="subt" id="plSub"></div></div>
+          <div class="row"><button class="btn" id="plOptions">Options</button><button class="btn primary" id="plAdd">Ajouter des médias</button></div>
+        </div>
+        <div class="chips" id="plScreens"></div>
+        <div class="cards" id="items"></div>
+      </section>
+
+      <!-- Effets -->
+      <section class="view" id="v-effects" hidden></section>
 
       <!-- Bibliothèque -->
       <section class="view" id="v-library" hidden>
@@ -317,37 +387,10 @@
       <!-- Réglages -->
       <section class="view" id="v-settings" hidden>
         <div class="head"><div><h1>Réglages</h1></div></div>
-        <div style="display:flex;flex-direction:column;gap:10px;max-width:760px">
-          <h2 style="font-size:17px">Apparence</h2>
-          <div class="group">
-            <div class="line"><div class="lbl">Thème<small>Propre à cet ordinateur</small></div>
-              <div class="seg" id="themeSeg"><button data-theme-set="auto">Automatique</button><button data-theme-set="light">Clair</button><button data-theme-set="dark">Sombre</button></div></div>
-          </div>
-          <h2 style="font-size:17px;margin-top:18px">Diffusion</h2>
-          <div class="group">
-            <div class="line"><div class="lbl">Nom de la boutique<small>Affiché sur l'écran d'attente</small></div><input id="sName" aria-label="Nom de la boutique"></div>
-            <div class="line"><div class="lbl">Texte de l'écran d'attente<small>Quand rien n'est programmé</small></div><input id="sFallback" aria-label="Texte de l'écran d'attente"></div>
-            <div class="line"><div class="lbl">Durée d'une photo<small>En secondes, par défaut</small></div><input type="number" id="sDur" min="2" max="3600" aria-label="Durée d'une photo"></div>
-            <div class="line"><div class="lbl">Transition</div><select id="sTrans" aria-label="Transition"><option value="fade">Fondu enchaîné</option><option value="none">Coupe franche</option></select></div>
-            <div class="line"><div class="lbl">Durée du fondu<small>En secondes</small></div><input type="number" id="sTransDur" min="0" max="5" step="0.1" aria-label="Durée du fondu"></div>
-            <div class="line"><div class="lbl">Son des vidéos</div><span class="switch"><input type="checkbox" id="sSound" aria-label="Son des vidéos"><span></span></span></div>
-          </div>
-          <div><button class="btn primary" id="sSave">Enregistrer</button></div>
-
-          <h2 style="font-size:17px;margin-top:18px">Bibliothèque</h2>
-          <div class="group">
-            <div class="line"><div class="lbl">Dossier de la bibliothèque<small id="libFolder"></small></div><button class="btn" id="changeFolder">Changer…</button></div>
-            <div class="line"><div class="lbl">Copie locale sur ce PC<small id="cacheStatus">Les fichiers des listes sont copiés sur ce PC et effacés quand ils sont retirés. Lecture plus fluide.</small></div><button class="btn" id="cacheOff" hidden>Désactiver</button><button class="btn" id="cachePick">Choisir un dossier…</button></div>
-            <div class="line"><div class="lbl">Actualiser la bibliothèque<small>Après avoir copié des fichiers dans le dossier</small></div><button class="btn" id="rescan">Actualiser</button></div>
-          </div>
-
-          <h2 style="font-size:17px;margin-top:18px">Cet ordinateur</h2>
-          <div class="group">
-            <div class="line"><div class="lbl">Lancer les écrans à l'ouverture<small>Pour le PC de la boutique. Autorise les fenêtres pop-up pour ce site afin que les écrans s'ouvrent sans clic.</small></div><span class="switch"><input type="checkbox" id="autostart" aria-label="Lancer les écrans à l'ouverture"><span></span></span></div>
-            <div class="line"><div class="lbl">Écrans branchés<small id="displaysInfo">Pour choisir sur quel écran s'affiche chaque liste</small></div><button class="btn" id="detect">Détecter</button></div>
-            <div class="line" id="installRow" hidden><div class="lbl">Installer l'application<small>Une icône sur le bureau, une fenêtre à part</small></div><button class="btn primary" id="installBtn">Installer</button></div>
-          </div>
+        <div class="tabs" id="setTabs" role="tablist">
+          <button data-tab="media">Emplacement des médias</button><button data-tab="display">Affichage</button><button data-tab="ms">Connexion Microsoft</button><button data-tab="ai">Connexions IA</button><button data-tab="backup">Sauvegarde des données</button>
         </div>
+        <div id="setBody" style="display:flex;flex-direction:column;gap:10px;max-width:900px"></div>
       </section>
     </main>
   </div>
@@ -433,6 +476,15 @@
     </form>
   </dialog>
 
+  <!-- Options d'une playlist -->
+  <dialog id="plDlg">
+    <form method="dialog">
+      <div class="sh-h"><b>Options de la playlist</b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
+      <div class="sh-b"><label class="field">Nom<input id="plName"></label></div>
+      <div class="sh-f"><button type="button" class="btn danger" id="plDelete" style="margin-right:auto">Supprimer la playlist</button><button type="button" class="btn" id="plDup">Dupliquer</button><button class="btn primary" value="save">Enregistrer</button></div>
+    </form>
+  </dialog>
+
   <!-- Un élément de la bibliothèque -->
   <dialog id="libDlg">
     <form method="dialog">
@@ -440,10 +492,10 @@
       <div class="sh-b">
         <div class="preview" id="lPreview"></div>
         <label class="field">Nom<input id="lName"></label>
-        <div class="field">Diffusé sur<div class="chips" id="lScreens"></div></div>
+        <div class="field">Dans les playlists<div class="chips" id="lScreens"></div></div>
         <p class="subt" id="lInfo" style="margin:0"></p>
       </div>
-      <div class="sh-f"><button type="button" class="btn danger" id="lDelete" style="margin-right:auto">Supprimer</button><button class="btn primary" value="save">Terminé</button></div>
+      <div class="sh-f"><button type="button" class="btn danger" id="lDelete" style="margin-right:auto">Supprimer</button><button type="button" class="btn" id="lEdit">Retoucher</button><button class="btn primary" value="save">Terminé</button></div>
     </form>
   </dialog>
   <div class="toast" id="toast" role="status"></div>
@@ -473,6 +525,11 @@
 </div>
 
 <script src="schedule.js"></script>
-<script src="app.js"></script>
+<script src="palettes.js"></script>
+<script src="core.js"></script>
+<script src="connect.js"></script>
+<script src="screen.js"></script>
+<script src="admin.js"></script>
+<script src="boot.js"></script>
 </body>
 </html>

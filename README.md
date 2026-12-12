@@ -47,6 +47,18 @@ Dans **Réglages**, choisis un dossier sur le disque du PC de la boutique. Les f
 
 Un lien YouTube s'ajoute dans la **Médiathèque**. Il est lu en streaming (Internet requis), dans la meilleure qualité disponible, avec ton filigrane par-dessus. Les vidéos YouTube ne sont pas téléchargées. Pour tes propres vidéos, télécharge-les depuis YouTube Studio et importe-les comme des fichiers.
 
+## Nouveautés
+
+- **Mes playlists** : les playlists sont indépendantes des écrans. Chaque écran diffuse la playlist de ton choix, et une même playlist peut passer sur plusieurs écrans.
+- **Bibliothèque › Effets** : retouches non destructives (l'original n'est jamais modifié), enregistrées comme nouvelles versions :
+  - coupe (ciseaux) ;
+  - luminosité, contraste, saturation, chaleur, teinte, flou, vignettage ;
+  - recadrage et miroir ;
+  - vitesse, son et fondus ;
+  - texte par-dessus, avec des propositions de l'IA ;
+  - filtres IA pour les photos (OpenAI ou Stability AI).
+- **Réglages** en cinq onglets : Emplacement des médias, Affichage (25 palettes claires et 25 sombres), Connexion Microsoft, Connexions IA, Sauvegarde des données (OneDrive).
+
 ## Interface
 
 - **En direct** : tous les écrans en grand, avec pause et suivant à distance.

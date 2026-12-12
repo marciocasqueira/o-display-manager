@@ -1,0 +1,962 @@
+// =====================================================================
+//                              GESTION
+// =====================================================================
+'use strict';
+const Admin = (() => {
+  let view = { type: 'live', id: null, filter: 'all', tab: 'media' };
+  let editing = null, libEditing = null;
+  const thumbs = new Map();
+  const live = new Map(); // écran -> { info, url }
+  let displays = [];
+  const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2800); };
+  const ICON = {
+    tv: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"></rect><path d="M8.5 20h7"></path></svg>',
+    list: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h12M4 12h12M4 17h8"></path></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1" fill="#fff"></rect><rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="#fff"></rect></svg>',
+    play: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z" fill="#fff"></path></svg>',
+    next: '<svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true"><path d="M2 2v12l8-6zM10 2v12l7-6z" fill="#fff"></path></svg>',
+  };
+  const fmtTime = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const fmtTimeFine = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
+  const typeName = t => t === 'video' ? 'Vidéo' : t === 'youtube' ? 'YouTube' : 'Photo';
+  const liveOf = id => { const l = live.get(id); return l && Date.now() - l.info.at < 20000 ? l : null; };
+  const screenById = id => state.screens.find(s => s.id === id);
+  const screensOfPlaylist = pid => state.screens.filter(s => s.playlistId === pid);
+  const playlistsOfItem = lid => state.playlists.filter(p => p.items.some(i => i.ref === lid));
+  async function thumbUrl(name) {
+    if (thumbs.has(name)) return thumbs.get(name);
+    try { const u = URL.createObjectURL(await libFile(name)); thumbs.set(name, u); return u; } catch { return ''; }
+  }
+  async function save(msg) { try { await writeConfig(); render(); if (msg) toast(msg); Cache.run(); } catch (e) { toast('Enregistrement impossible : ' + e.message); } }
+
+  // Vignette d'un élément (avec ses retouches)
+  function fillArt(el) {
+    const l = libItem(el.dataset.ref); if (!l) return;
+    const filter = [flatFilter(el.dataset.filter || 'none'), editsFilter(l.edits, true, .2)].filter(Boolean).join(' ');
+    const tf = editsTransform(l.edits);
+    if (l.type === 'youtube') { const i = document.createElement('img'); i.src = ytThumb(l.youtubeId); i.alt = ''; i.style.filter = filter; i.style.transform = tf; el.prepend(i); return; }
+    thumbUrl(l.file).then(url => {
+      if (!url) return;
+      const m = document.createElement(l.type === 'video' ? 'video' : 'img');
+      if (l.type === 'video') {
+        m.muted = true; m.preload = 'metadata'; m.src = url + '#t=' + ((l.edits && l.edits.trimStart) || 1);
+        if (!el.dataset.nobadge) m.addEventListener('loadedmetadata', () => {
+          if (el.querySelector('.badge') || !m.duration || !isFinite(m.duration)) return;
+          const e = l.edits, d = e ? ((e.trimEnd || m.duration) - e.trimStart) / (e.speed || 1) : m.duration;
+          const b = document.createElement('span'); b.className = 'badge'; b.textContent = fmtTime(d); el.appendChild(b);
+        });
+      } else { m.src = url; m.alt = ''; }
+      m.style.filter = filter; m.style.transform = tf; el.prepend(m);
+    });
+  }
+  const fillAll = root => root.querySelectorAll('.art[data-ref], .mosaic > div[data-ref]').forEach(fillArt);
+  const versionTag = l => l.edits ? ' · retouché' : '';
+
+  // ---------- Navigation ----------
+  function go(v) {
+    if (view.type === 'effects' && v.type && v.type !== 'effects') FX.leave();
+    view = { ...view, ...v };
+    document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'v-' + view.type; });
+    render();
+    window.scrollTo(0, 0);
+  }
+  document.querySelector('.side').addEventListener('click', e => {
+    const b = e.target.closest('[data-view]'); if (!b) return;
+    go({ type: b.dataset.view, id: b.dataset.id || null, filter: b.dataset.filter || view.filter });
+  });
+  function renderSide() {
+    $('#sideScreens').innerHTML = state.screens.map(s => `<button class="nav ${view.type === 'screen' && view.id === s.id ? 'on' : ''}" data-view="screen" data-id="${esc(s.id)}">${ICON.tv}${esc(s.name)}${liveOf(s.id) ? '<span class="ldot" title="En diffusion"></span>' : ''}</button>`).join('');
+    $('#sidePlaylists').innerHTML = state.playlists.map(p => `<button class="nav ${view.type === 'playlist' && view.id === p.id ? 'on' : ''}" data-view="playlist" data-id="${esc(p.id)}" style="padding-left:20px">${ICON.list}${esc(p.name)}<span class="count">${p.items.length || ''}</span></button>`).join('');
+    document.querySelectorAll('.side .nav[data-view]').forEach(b => {
+      if (b.dataset.view === 'screen' || b.dataset.view === 'playlist') return;
+      b.classList.toggle('on', b.dataset.view === view.type && (b.dataset.view !== 'library' || b.dataset.filter === view.filter));
+    });
+    const c = { all: state.library.length, video: 0, image: 0, youtube: 0, playlists: state.playlists.length };
+    state.library.forEach(l => { c[l.type] = (c[l.type] || 0) + 1; });
+    document.querySelectorAll('[data-count]').forEach(el => { el.textContent = c[el.dataset.count] || ''; });
+    $('#liveCount').textContent = state.screens.filter(s => liveOf(s.id)).length || '';
+  }
+  $('#addScreen').onclick = () => {
+    const n = state.screens.length + 1;
+    let id = 'ecran-' + n; while (state.screens.some(s => s.id === id)) id = 'ecran-' + uid().slice(0, 4);
+    state.screens.push({ id, name: 'Écran ' + n, playlistId: null });
+    view = { ...view, type: 'screen', id };
+    save('Écran ajouté').then(() => go({}));
+  };
+  function newPlaylist() {
+    const n = state.playlists.length + 1;
+    const p = { id: 'pl-' + uid(), name: 'Nouvelle playlist ' + n, createdAt: new Date().toISOString(), items: [] };
+    state.playlists.push(p);
+    view = { ...view, type: 'playlist', id: p.id };
+    save('Playlist créée').then(() => { go({}); $('#plOptions').click(); });
+  }
+  $('#newPlaylist').onclick = newPlaylist; $('#plsNew').onclick = newPlaylist;
+
+  // ---------- Héros (ce qui passe en ce moment) ----------
+  function heroHtml(sc, small) {
+    const l = liveOf(sc.id), it = l && l.info.item;
+    if (!l) return `<div class="hero ${small ? 'sm' : ''}"><div class="empty"><b>${esc(sc.name)} est fermé</b><span>L’écran ne diffuse pas en ce moment.</span><button class="btn primary" data-open="${esc(sc.id)}">Ouvrir l’écran</button></div></div>`;
+    const img = it && it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url;
+    const info = l.info, pct = info.progress != null ? Math.round(info.progress * 100) : null;
+    const meta = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : 'Rien n’est programmé en ce moment';
+    return `<div class="hero ${small ? 'sm' : ''}">${img ? `<img class="shot" src="${img}" alt="">` : ''}<div class="shade"></div>
+      <div class="pill ${info.paused ? 'paused' : ''}"><i></i>${info.paused ? 'En pause' : 'En direct'}${small ? ' · ' + esc(sc.name) : ''}</div>
+      <div class="cap"><div class="t"><b>${esc(it ? it.name : 'Écran d’attente')}</b><span>${esc(meta)}</span>${pct != null ? `<div class="prog"><i style="width:${pct}%"></i></div>` : ''}</div>
+      ${it ? `<button class="glass" data-cmd="pause" data-sc="${esc(sc.id)}" aria-label="${info.paused ? 'Reprendre' : 'Pause'}">${info.paused ? ICON.play : ICON.pause}</button>` : ''}
+      <button class="glass" data-cmd="next" data-sc="${esc(sc.id)}" aria-label="Élément suivant">${ICON.next}</button></div></div>`;
+  }
+  document.addEventListener('click', e => {
+    if ($('#app').hidden) return;
+    const c = e.target.closest('[data-cmd]'); if (c) { bus.postMessage({ type: 'cmd', screen: c.dataset.sc, action: c.dataset.cmd }); return; }
+    const o = e.target.closest('[data-open]'); if (o) openScreen(o.dataset.open);
+  });
+
+  // ---------- En direct ----------
+  function renderLive() {
+    const n = state.screens.filter(s => liveOf(s.id)).length;
+    $('#liveSub').textContent = n ? `${n} écran${n > 1 ? 's' : ''} sur ${state.screens.length} en diffusion` : 'Aucun écran ouvert pour le moment';
+    $('#liveGrid').innerHTML = state.screens.map(sc => { const p = playlistOf(sc); return `<div style="display:flex;flex-direction:column;gap:10px">${heroHtml(sc, true)}
+      <div class="between"><button class="link" data-view-screen="${esc(sc.id)}" style="color:var(--ink);font-weight:600;font-size:15px">${esc(sc.name)} ›</button><span class="subt" style="margin:0">${p ? 'Playlist « ' + esc(p.name) + ' »' : 'Aucune playlist'}</span></div></div>`; }).join('');
+  }
+  $('#liveGrid').addEventListener('click', e => { const b = e.target.closest('[data-view-screen]'); if (b) go({ type: 'screen', id: b.dataset.viewScreen }); });
+  $('#openAll').onclick = () => { let blocked = false; state.screens.forEach(s => { if (!liveOf(s.id) && !openScreen(s.id)) blocked = true; }); if (blocked) toast('Fenêtre bloquée : autorise les pop-up pour ce site'); };
+
+  // ---------- Page d'un écran ----------
+  const curScreen = () => screenById(view.id) || state.screens[0];
+  function renderScreen() {
+    const sc = curScreen(); if (!sc) return;
+    view.id = sc.id;
+    $('#scTitle').textContent = sc.name;
+    const key = lsGet('odm-display-' + sc.id), d = key && displays.find(x => displayKey(x) === key);
+    $('#scSub').textContent = [d ? displayName(d) : key ? key.split('@')[0] : 'Écran principal', cache ? (Cache.status.copying ? 'copie locale en cours' : 'copie locale à jour') : null].filter(Boolean).join(' · ');
+    $('#scHero').innerHTML = heroHtml(sc, false);
+    $('#scPlaylists').innerHTML = state.playlists.map(p => `<button class="chip ${sc.playlistId === p.id ? 'on' : ''}" data-pick-pl="${esc(p.id)}">${sc.playlistId === p.id ? '✓ ' : ''}${esc(p.name)}</button>`).join('') + '<button class="chip" id="scNewPl">＋ Nouvelle playlist</button>';
+    const p = playlistOf(sc);
+    $('#scEditPl').hidden = !p;
+    const l = liveOf(sc.id), playing = l && l.info.item && l.info.item.id;
+    $('#scPreview').innerHTML = !p ? '<div class="empty-note" style="grid-column:1/-1">Choisis la playlist que cet écran doit diffuser.</div>'
+      : p.items.length ? p.items.map((e, i) => { const li = libItem(e.ref); if (!li) return ''; const wait = e.enabled && !ODSchedule.isActive(e);
+        return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" data-goto-pl="${esc(p.id)}"><div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}">${playing === e.uid ? '<span class="now"><i></i>À l’écran</span>' : `<span class="num">${i + 1}</span>`}</div><span class="t">${esc(li.name)}</span><span class="s">${esc(e.enabled ? ODSchedule.describe(e) : 'Désactivé')}</span></button>`; }).join('')
+      : '<div class="empty-note" style="grid-column:1/-1">Cette playlist est vide.</div>';
+    fillAll($('#scPreview'));
+  }
+  $('#scPlaylists').addEventListener('click', e => {
+    if (e.target.closest('#scNewPl')) { const sc = curScreen(); const pl = { id: 'pl-' + uid(), name: 'Playlist ' + sc.name, createdAt: new Date().toISOString(), items: [] }; state.playlists.push(pl); sc.playlistId = pl.id; return save('Playlist créée et diffusée sur ' + sc.name); }
+    const b = e.target.closest('[data-pick-pl]'); if (!b) return;
+    const sc = curScreen(); sc.playlistId = b.dataset.pickPl; save('« ' + playlistById(sc.playlistId).name + ' » sur ' + sc.name);
+  });
+  $('#scPreview').addEventListener('click', e => { const c = e.target.closest('[data-goto-pl]'); if (c) go({ type: 'playlist', id: c.dataset.gotoPl }); });
+  $('#scEditPl').onclick = () => { const p = playlistOf(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
+  $('#scOpen').onclick = () => openScreen(curScreen().id);
+  $('#scOptions').onclick = () => {
+    const sc = curScreen(); $('#scName').value = sc.name;
+    const saved = lsGet('odm-display-' + sc.id) || '';
+    const opts = ['<option value="">Écran principal / fenêtre actuelle</option>'].concat(displays.map(d => `<option value="${esc(displayKey(d))}">${esc(displayName(d))}</option>`));
+    if (saved && !displays.some(d => displayKey(d) === saved)) opts.push(`<option value="${esc(saved)}">${esc(saved.split('@')[0])} (non détecté)</option>`);
+    $('#scDisplay').innerHTML = opts.join(''); $('#scDisplay').value = saved;
+    $('#scDelete').hidden = state.screens.length < 2;
+    $('#scDlg').showModal();
+  };
+  $('#scDlg').addEventListener('close', () => {
+    if ($('#scDlg').returnValue !== 'save') return;
+    const sc = curScreen(); sc.name = $('#scName').value.trim().slice(0, 60) || sc.name;
+    lsSet('odm-display-' + sc.id, $('#scDisplay').value || null);
+    save('Écran enregistré');
+  });
+  $('#scDelete').onclick = () => {
+    const sc = curScreen(); if (state.screens.length < 2 || !confirm(`Supprimer l’écran « ${sc.name} » ? Sa playlist est conservée.`)) return;
+    $('#scDlg').close('cancel'); state.screens = state.screens.filter(s => s.id !== sc.id);
+    view = { ...view, type: 'live', id: null }; save('Écran supprimé').then(() => go({}));
+  };
+
+  // ---------- Mes playlists ----------
+  function plDuration(p) {
+    let t = 0, vids = 0;
+    p.items.filter(i => i.enabled).forEach(i => { const l = libItem(i.ref); if (!l) return; if (l.type === 'image') t += i.duration; else vids++; });
+    return [t ? fmtTime(t) + ' de photos' : '', vids ? vids + ' vidéo' + (vids > 1 ? 's' : '') : ''].filter(Boolean).join(' + ');
+  }
+  function renderPlaylists() {
+    $('#plsSub').textContent = `${state.playlists.length} playlist${state.playlists.length > 1 ? 's' : ''} · une playlist peut passer sur plusieurs écrans`;
+    $('#plsGrid').innerHTML = state.playlists.map(p => {
+      const on = screensOfPlaylist(p.id).map(s => s.name), firsts = p.items.slice(0, 4);
+      const tiles = [0, 1, 2, 3].map(i => firsts[i] ? `<div data-ref="${esc(firsts[i].ref)}" data-nobadge="1"></div>` : '<div></div>').join('');
+      return `<button class="card" data-open-pl="${esc(p.id)}"><div class="art mosaic">${tiles}</div><span class="t">${esc(p.name)}</span><span class="s">${p.items.length} élément${p.items.length > 1 ? 's' : ''}${on.length ? ' · sur ' + esc(on.join(', ')) : ''}</span></button>`;
+    }).join('') + `<button class="card add" id="plsAddCard"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Nouvelle playlist</span><span class="s">Vide, à remplir</span></button>`;
+    fillAll($('#plsGrid'));
+  }
+  $('#plsGrid').addEventListener('click', e => { if (e.target.closest('#plsAddCard')) return newPlaylist(); const c = e.target.closest('[data-open-pl]'); if (c) go({ type: 'playlist', id: c.dataset.openPl }); });
+
+  // ---------- Une playlist ----------
+  const curPl = () => playlistById(view.id) || state.playlists[0];
+  function renderPlaylist() {
+    const p = curPl(); if (!p) return go({ type: 'playlists' });
+    view.id = p.id;
+    $('#plTitle').textContent = p.name;
+    const active = p.items.filter(i => i.enabled && ODSchedule.isActive(i)).length, dur = plDuration(p);
+    $('#plSub').textContent = p.items.length ? `${p.items.length} élément${p.items.length > 1 ? 's' : ''} · ${active} en ce moment${dur ? ' · ' + dur : ''}` : 'Playlist vide';
+    $('#plScreens').innerHTML = '<span class="subt" style="margin:0 6px 0 0;align-self:center">Diffusée sur</span>' + state.screens.map(s => `<button class="chip ${s.playlistId === p.id ? 'on' : ''}" data-assign="${esc(s.id)}">${s.playlistId === p.id ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
+    const playingIds = new Set(screensOfPlaylist(p.id).map(s => { const l = liveOf(s.id); return l && l.info.item && l.info.item.id; }).filter(Boolean));
+    $('#items').innerHTML = p.items.map((e, i) => {
+      const li = libItem(e.ref); if (!li) return '';
+      const wait = e.enabled && !ODSchedule.isActive(e);
+      return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" draggable="true" data-uid="${esc(e.uid)}">
+        <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}">${playingIds.has(e.uid) ? '<span class="now"><i></i>À l’écran</span>' : `<span class="num">${i + 1}</span>`}${li.type === 'image' ? `<span class="badge">${e.duration} s</span>` : li.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}</div>
+        <span class="t">${esc(li.name)}</span><span class="s">${esc(e.enabled ? ODSchedule.describe(e) : 'Désactivé')}${versionTag(li)}</span></button>`;
+    }).join('') + `<button class="card add" id="addItem"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Ajouter</span><span class="s">Depuis la bibliothèque</span></button>`;
+    fillAll($('#items'));
+  }
+  $('#plScreens').addEventListener('click', e => {
+    const b = e.target.closest('[data-assign]'); if (!b) return;
+    const sc = screenById(b.dataset.assign), p = curPl();
+    if (sc.playlistId === p.id) { sc.playlistId = null; save(sc.name + ' ne diffuse plus cette playlist'); }
+    else { sc.playlistId = p.id; save('« ' + p.name + ' » diffusée sur ' + sc.name); }
+  });
+  $('#plAdd').onclick = () => openPicker();
+  $('#items').addEventListener('click', e => {
+    if (e.target.closest('#addItem')) return openPicker();
+    const c = e.target.closest('.card[data-uid]'); if (!c) return;
+    const it = curPl().items.find(x => x.uid === c.dataset.uid); if (it) openEdit(it);
+  });
+  let dragUid = null;
+  $('#items').addEventListener('dragstart', e => { const c = e.target.closest('.card[data-uid]'); if (!c) return; dragUid = c.dataset.uid; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragUid); });
+  $('#items').addEventListener('dragover', e => { const c = e.target.closest('.card[data-uid]'); if (!dragUid || !c) return; e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')); c.classList.add('drag-over'); });
+  $('#items').addEventListener('drop', e => {
+    const c = e.target.closest('.card[data-uid]'); if (!dragUid || !c) return; e.preventDefault(); e.stopPropagation();
+    const p = curPl(), from = p.items.findIndex(x => x.uid === dragUid), to = p.items.findIndex(x => x.uid === c.dataset.uid);
+    dragUid = null; if (from < 0 || to < 0 || from === to) return render();
+    const [m] = p.items.splice(from, 1); p.items.splice(to, 0, m); save('Ordre modifié');
+  });
+  $('#items').addEventListener('dragend', () => { dragUid = null; document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')); });
+  $('#plOptions').onclick = () => { $('#plName').value = curPl().name; $('#plDelete').hidden = state.playlists.length < 2; $('#plDlg').showModal(); setTimeout(() => $('#plName').select(), 50); };
+  $('#plDlg').addEventListener('close', () => { if ($('#plDlg').returnValue !== 'save') return; const p = curPl(); p.name = $('#plName').value.trim().slice(0, 80) || p.name; save('Playlist enregistrée'); });
+  $('#plDup').onclick = () => {
+    const p = curPl(); $('#plDlg').close('cancel');
+    const c = { id: 'pl-' + uid(), name: p.name + ' (copie)', createdAt: new Date().toISOString(), items: p.items.map(i => ({ ...JSON.parse(JSON.stringify(i)), uid: uid() })) };
+    state.playlists.push(c); view = { ...view, id: c.id }; save('Playlist dupliquée');
+  };
+  $('#plDelete').onclick = () => {
+    const p = curPl(), on = screensOfPlaylist(p.id).map(s => s.name);
+    if (state.playlists.length < 2 || !confirm(`Supprimer la playlist « ${p.name} » ?${on.length ? '\nElle ne sera plus diffusée sur : ' + on.join(', ') + '.' : ''}\nLes fichiers restent dans la bibliothèque.`)) return;
+    $('#plDlg').close('cancel');
+    state.playlists = state.playlists.filter(x => x.id !== p.id);
+    state.screens.forEach(s => { if (s.playlistId === p.id) s.playlistId = null; });
+    view = { ...view, type: 'playlists', id: null }; save('Playlist supprimée').then(() => go({}));
+  };
+
+  // Ajouter depuis la bibliothèque
+  function openPicker() { $('#pickScreen').textContent = curPl().name; renderPicker(); $('#pickDlg').showModal(); }
+  function renderPicker() {
+    const p = curPl();
+    $('#pickList').innerHTML = state.library.length ? state.library.map(l => {
+      const n = p.items.filter(i => i.ref === l.id).length;
+      return `<button type="button" class="card" data-add="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}">${n ? '<span class="now" style="background:var(--blue)">✓ Dans la playlist</span>' : ''}</div><span class="t">${esc(l.name)}</span><span class="s">${typeName(l.type)}${versionTag(l)}</span></button>`;
+    }).join('') : '<div class="empty-note" style="grid-column:1/-1">La bibliothèque est vide. Importe d’abord des vidéos ou des photos.</div>';
+    fillAll($('#pickList'));
+  }
+  $('#pickList').addEventListener('click', e => {
+    const b = e.target.closest('[data-add]'); if (!b) return;
+    const l = libItem(b.dataset.add); curPl().items.push(cleanEntry({ ref: l.id }, {}, l.type));
+    save('Ajouté à « ' + curPl().name + ' »').then(renderPicker);
+  });
+
+  // ---------- Écrans physiques ----------
+  async function loadDisplays(ask) {
+    if (!('getScreenDetails' in window)) return false;
+    try {
+      if (!ask) { const p = await navigator.permissions.query({ name: 'window-management' }); if (p.state !== 'granted') return false; }
+      const d = await window.getScreenDetails();
+      displays = d.screens; d.onscreenschange = () => { displays = d.screens; render(); };
+      return true;
+    } catch { return false; }
+  }
+  const displayKey = d => `${d.label || 'Écran'}@${d.left},${d.top}`;
+  const displayName = d => `${d.label || 'Écran'} · ${d.width}×${d.height}${d.isPrimary ? ' · principal' : ''}`;
+  function openScreen(id) {
+    const key = lsGet('odm-display-' + id), d = key && displays.find(x => displayKey(x) === key);
+    const feat = d ? `popup,left=${d.availLeft},top=${d.availTop},width=${d.availWidth},height=${d.availHeight}` : 'popup,width=1280,height=720';
+    const w = window.open('./?ecran=' + encodeURIComponent(id), 'odm-' + id, feat);
+    if (!w) { toast('Fenêtre bloquée : autorise les pop-up pour ce site'); return false; }
+    return true;
+  }
+
+  // ---------- Fiche d'un élément de playlist ----------
+  $('#dDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" value="${d}">${ODSchedule.DAYS[d]}</label>`).join('');
+  const formSchedule = () => ({ startDate: $('#dStart').value, endDate: $('#dEnd').value, startTime: $('#dFrom').value, endTime: $('#dTo').value,
+    days: [...$('#dDays').querySelectorAll('input:checked')].map(i => +i.value) });
+  function setSchedule(s) {
+    $('#dStart').value = s.startDate || ''; $('#dEnd').value = s.endDate || ''; $('#dFrom').value = s.startTime || ''; $('#dTo').value = s.endTime || '';
+    $('#dDays').querySelectorAll('input').forEach(i => { i.checked = (s.days || []).includes(+i.value); });
+    updateSummary();
+  }
+  function updateSummary() { $('#dSummary').textContent = 'Diffusé : ' + ODSchedule.describe({ schedule: formSchedule() }).toLowerCase(); }
+  $('#form').addEventListener('input', () => { updateSummary(); updatePreview(); });
+  $('#form').addEventListener('change', () => { updateSummary(); updatePreview(); });
+  $('#presets').addEventListener('click', e => {
+    const b = e.target.closest('[data-preset]'); if (!b) return;
+    const s = formSchedule();
+    switch (b.dataset.preset) {
+      case 'always': return setSchedule({});
+      case 'weekend': s.days = [6, 0]; break;
+      case 'sat': s.days = [6]; break;
+      case 'sun': s.days = [0]; break;
+      case 'week': s.days = [1, 2, 3, 4, 5]; break;
+      case 'morning': s.startTime = '08:00'; s.endTime = '12:00'; break;
+      case 'afternoon': s.startTime = '12:00'; s.endTime = '19:00'; break;
+    }
+    setSchedule(s);
+  });
+  function placeWm(img, w) {
+    Object.assign(img.style, { width: w.size + '%', opacity: w.opacity, top: 'auto', bottom: 'auto', left: 'auto', right: 'auto', transform: '' });
+    const m = w.margin + '%';
+    if (w.position === 'center') Object.assign(img.style, { top: '50%', left: '50%', transform: 'translate(-50%,-50%)' });
+    else { img.style[w.position.startsWith('top') ? 'top' : 'bottom'] = m; img.style[w.position.endsWith('left') ? 'left' : 'right'] = m; }
+  }
+  async function fillPreview(box, l) {
+    box.innerHTML = '';
+    let m;
+    if (l.type === 'youtube') { m = document.createElement('img'); m.className = 'yt'; m.src = ytThumb(l.youtubeId); m.alt = ''; }
+    else {
+      const url = await thumbUrl(l.file);
+      if (l.type === 'video') { m = document.createElement('video'); Object.assign(m, { muted: true, autoplay: true, loop: true, playsInline: true, src: url + (l.edits && l.edits.trimStart ? '#t=' + l.edits.trimStart : '') }); }
+      else { m = document.createElement('div'); m.className = 'ph'; m.style.backgroundImage = `url("${url}")`; }
+    }
+    m.dataset.base = editsFilter(l.edits, true, .5);
+    m.style.filter = m.dataset.base; m.style.transform = editsTransform(l.edits);
+    box.appendChild(m);
+    editOverlays(l.edits, 'cqw').forEach(o => box.appendChild(o));
+    box.style.containerType = 'inline-size';
+  }
+  function updatePreview() {
+    if (!editing) return;
+    const box = $('#dPreview'), f = $('#dFilter').value, l = libItem(editing.ref);
+    box.classList.toggle('vignette', !!(FILTERS[f] && FILTERS[f].cls === 'vignette'));
+    const media = box.querySelector('.ph, video, img.yt'); if (media) media.style.filter = [flatFilter(f), media.dataset.base].filter(Boolean).join(' ');
+    if (l.type === 'image') {
+      const ph = box.querySelector('.ph'), mv = MOVES[$('#dEffect').value] || MOVES.none;
+      if (ph) {
+        ph.style.setProperty('--from', mv[0]); ph.style.setProperty('--to', mv[1]);
+        ph.style.animation = 'none'; void ph.offsetWidth;
+        ph.style.animation = mv[0] === 'none' ? 'none' : `od-move ${Math.min(+$('#dDur').value || 8, 8)}s ease-in-out infinite alternate`;
+      }
+    }
+    const wm = box.querySelector('.wm'); if (wm) wm.style.display = $('#dWm').checked ? '' : 'none';
+  }
+  async function openEdit(e) {
+    editing = e; const l = libItem(e.ref);
+    $('#dTitle').textContent = l.name;
+    $('#dName').value = l.name; $('#dDur').value = e.duration; $('#dEffect').value = e.effect;
+    $('#dFilter').value = e.filter; $('#dWm').checked = e.watermark !== false; $('#dOn').checked = e.enabled;
+    $('#imgOpts').hidden = l.type !== 'image';
+    $('#dFilter').querySelector('[value="aquarelle"]').disabled = l.type !== 'image';
+    await fillPreview($('#dPreview'), l);
+    const w = state.settings.watermark;
+    if (w.enabled && w.file) { const u = await thumbUrl(w.file); if (u) { const img = document.createElement('img'); img.className = 'wm'; img.src = u; img.alt = ''; placeWm(img, w); $('#dPreview').appendChild(img); } }
+    setSchedule(e.schedule || {});
+    updatePreview();
+    $('#dlg').showModal();
+  }
+  $('#dlg').addEventListener('close', () => {
+    const e = editing; editing = null; $('#dPreview').innerHTML = '';
+    if ($('#dlg').returnValue !== 'save' || !e) return;
+    const p = curPl(), i = p.items.findIndex(x => x.uid === e.uid); if (i < 0) return;
+    const l = libItem(e.ref);
+    const nm = $('#dName').value.trim(); if (nm) l.name = nm.slice(0, 120);
+    p.items[i] = cleanEntry({ enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: $('#dWm').checked, schedule: formSchedule() }, p.items[i], l.type);
+    save('Enregistré · appliqué au prochain passage');
+  });
+  $('#dDelete').onclick = () => {
+    if (!editing) return; const e = editing; $('#dlg').close('cancel');
+    const p = curPl(); p.items = p.items.filter(x => x.uid !== e.uid);
+    save('Retiré de la playlist · le fichier reste dans la bibliothèque');
+  };
+  $('#dPlay').onclick = () => {
+    if (!editing) return; const scs = screensOfPlaylist(curPl().id);
+    scs.forEach(sc => bus.postMessage({ type: 'cmd', screen: sc.id, action: 'play', id: editing.uid }));
+    toast(scs.some(s => liveOf(s.id)) ? 'Affiché à l’écran' : 'Aucun écran ouvert ne diffuse cette playlist');
+  };
+
+  // ---------- Bibliothèque ----------
+  function renderLibrary() {
+    const f = view.filter || 'all';
+    document.querySelectorAll('#libSeg button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+    const list = state.library.filter(l => f === 'all' || l.type === f);
+    const c = { video: 0, image: 0, youtube: 0 }; state.library.forEach(l => { c[l.type]++; });
+    $('#libSub').textContent = `${state.library.length} élément${state.library.length > 1 ? 's' : ''} · ${c.video} vidéo${c.video > 1 ? 's' : ''}, ${c.image} photo${c.image > 1 ? 's' : ''}, ${c.youtube} lien${c.youtube > 1 ? 's' : ''} YouTube`;
+    $('#folderLine').textContent = 'Dossier : ' + lib.name;
+    $('#library').innerHTML = list.length ? list.map(l => {
+      const on = playlistsOfItem(l.id).map(p => p.name);
+      return `<button class="card" data-lib="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}</div>
+        <span class="t">${esc(l.name)}</span><span class="s">${on.length ? 'Dans : ' + esc(on.join(', ')) : 'Dans aucune playlist'}</span></button>`;
+    }).join('') : `<div class="empty-note" style="grid-column:1/-1">${f === 'all' ? 'Ta bibliothèque est vide. Glisse des fichiers ci-dessus ou copie-les dans le dossier.' : 'Rien dans cette catégorie.'}</div>`;
+    fillAll($('#library'));
+  }
+  $('#libSeg').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) go({ type: 'library', filter: b.dataset.f }); });
+  $('#library').addEventListener('click', e => { const c = e.target.closest('[data-lib]'); if (c) openLib(libItem(c.dataset.lib)); });
+  async function openLib(l) {
+    libEditing = l;
+    $('#lTitle').textContent = l.name; $('#lName').value = l.name;
+    renderLibPlaylists();
+    let info = typeName(l.type) + (l.edits ? ' retouchée (version de « ' + ((libItem(l.base) || {}).name || 'l’original') + ' »)' : '');
+    if (l.file) { const s = await sizeOf(l.file); info += ' · ' + l.file + (s ? ' · ' + fmtSize(s) : ''); } else info += ' · youtube.com/watch?v=' + l.youtubeId;
+    $('#lInfo').textContent = info;
+    await fillPreview($('#lPreview'), l);
+    $('#libDlg').showModal();
+  }
+  function renderLibPlaylists() {
+    const l = libEditing;
+    $('#lScreens').innerHTML = state.playlists.map(p => { const on = p.items.some(i => i.ref === l.id); return `<button type="button" class="chip ${on ? 'on' : ''}" data-lp="${esc(p.id)}">${on ? '✓ ' : ''}${esc(p.name)}</button>`; }).join('');
+  }
+  $('#lScreens').addEventListener('click', e => {
+    const b = e.target.closest('[data-lp]'); if (!b || !libEditing) return;
+    const p = playlistById(b.dataset.lp), l = libEditing;
+    if (p.items.some(i => i.ref === l.id)) { p.items = p.items.filter(i => i.ref !== l.id); save('Retiré de « ' + p.name + ' »'); }
+    else { p.items.push(cleanEntry({ ref: l.id }, {}, l.type)); save('Ajouté à « ' + p.name + ' »'); }
+    renderLibPlaylists();
+  });
+  $('#libDlg').addEventListener('close', () => {
+    const l = libEditing; libEditing = null; $('#lPreview').innerHTML = '';
+    if (!l) return; const nm = $('#lName').value.trim();
+    if (nm && nm !== l.name) { l.name = nm.slice(0, 120); save('Nom enregistré'); }
+  });
+  $('#lEdit').onclick = () => { const l = libEditing; $('#libDlg').close('cancel'); if (l) { view.fxId = l.id; go({ type: 'effects' }); } };
+  $('#lDelete').onclick = async () => {
+    const l = libEditing; if (!l) return;
+    const used = playlistsOfItem(l.id).map(p => p.name);
+    const versions = l.edits ? [] : state.library.filter(x => x.base === l.id);
+    const fileShared = l.file && state.library.some(x => x.id !== l.id && x.file === l.file);
+    if (!confirm(`Supprimer « ${l.name} »${l.file && !fileShared ? ' et effacer le fichier du dossier' : ''} ?${used.length ? '\nIl sera retiré de : ' + used.join(', ') + '.' : ''}${versions.length ? '\nSes ' + versions.length + ' version(s) retouchée(s) seront aussi supprimées.' : ''}`)) return;
+    libEditing = null; $('#libDlg').close('cancel');
+    const gone = new Set([l.id, ...versions.map(v => v.id)]);
+    if (l.file && (!l.edits) ) { try { await lib.removeEntry(l.file); } catch {} if (thumbs.has(l.file)) { URL.revokeObjectURL(thumbs.get(l.file)); thumbs.delete(l.file); } sizeCache.delete(l.file); }
+    state.library = state.library.filter(x => !gone.has(x.id));
+    state.playlists.forEach(p => { p.items = p.items.filter(i => !gone.has(i.ref)); });
+    save('Supprimé');
+  };
+  // Import
+  async function uniqueName(name) {
+    const clean = name.replace(/[\\/:*?"<>|]/g, '-');
+    if (!(await libExists(clean))) return clean;
+    const dot = clean.lastIndexOf('.'), base = dot > 0 ? clean.slice(0, dot) : clean, ex = dot > 0 ? clean.slice(dot) : '';
+    for (let n = 2; ; n++) { const c = `${base} (${n})${ex}`; if (!(await libExists(c))) return c; }
+  }
+  async function copyIn(file, name, onProgress) {
+    const tmp = name + '.part';
+    const w = await (await lib.getFileHandle(tmp, { create: true })).createWritable();
+    const reader = file.stream().getReader(); let done = 0;
+    try {
+      for (;;) { const { value, done: end } = await reader.read(); if (end) break; await w.write(value); done += value.length; onProgress && onProgress(done / (file.size || 1)); }
+      await w.close();
+      await (await lib.getFileHandle(tmp)).move(name);
+    } catch (e) { try { await w.abort(); } catch {} try { await lib.removeEntry(tmp); } catch {} throw e; }
+  }
+  async function importFiles(files) {
+    if (view.type !== 'library') go({ type: 'library' });
+    for (const file of files) {
+      if (!kindOf(file.name)) { toast('Format non pris en charge : ' + file.name); continue; }
+      const row = document.createElement('div'); row.className = 'up';
+      row.innerHTML = `<span>${esc(file.name)}</span><div class="bar"><i></i></div><span>0 %</span>`; $('#uploads').appendChild(row);
+      try {
+        const name = await uniqueName(file.name);
+        await copyIn(file, name, p => { row.querySelector('i').style.width = Math.round(p * 100) + '%'; row.lastChild.textContent = Math.round(p * 100) + ' %'; });
+      } catch { toast('Copie impossible : ' + file.name); }
+      row.remove();
+    }
+    await syncLibrary(); render(); toast('Import terminé');
+  }
+  $('#file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
+  const drop = $('#drop');
+  const isFileDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (dragUid || !isFileDrag(e)) return; e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { if (dragUid) return; if (ev === 'drop' || e.target === drop) drop.classList.remove('over'); }));
+  document.addEventListener('drop', e => { if (dragUid || !e.dataTransfer || !e.dataTransfer.files.length || $('#app').hidden) return; e.preventDefault(); importFiles([...e.dataTransfer.files]); });
+  $('#ytForm').onsubmit = async e => {
+    e.preventDefault();
+    const id = youtubeId($('#ytUrl').value);
+    if (!id) return toast('Lien YouTube non reconnu');
+    if (state.library.some(l => l.id === 'yt:' + id)) return toast('Déjà dans la bibliothèque');
+    let name = 'Vidéo YouTube';
+    try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)); if (r.ok) name = (await r.json()).title || name; } catch {}
+    state.library.push({ id: 'yt:' + id, type: 'youtube', youtubeId: id, name: name.slice(0, 120), addedAt: new Date().toISOString() });
+    $('#ytUrl').value = ''; save('Lien YouTube ajouté');
+  };
+
+  // =================================================================
+  //   EFFETS : atelier de retouche (non destructif)
+  // =================================================================
+  const FX = (() => {
+    let src = null, ed = null, media = null, dur = 0, raf = 0, dirty = false;
+    const root = () => $('#v-effects');
+    const sl = (k, label, min, max, step, unit = '') => `<label class="sl"><span>${label}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" aria-label="${label}"><output data-o="${k}"></output></label>`;
+    const LOOKS = FILTER_NAMES.map(f => `<option value="${f}">${{ none: 'Aucun', sepia: 'Sépia', noir: 'Noir et blanc', vintage: 'Vintage', pop: 'Couleurs vives', dream: 'Rêveur', warm: 'Chaleureux', cool: 'Frais', dramatic: 'Dramatique', aquarelle: 'Aquarelle' }[f]}</option>`).join('');
+    const PRESETS = [
+      ['Lumineux', { brightness: 112, contrast: 104, saturation: 110 }], ['Gourmand', { saturation: 128, warmth: 25, contrast: 108 }],
+      ['Doux', { contrast: 90, saturation: 92, brightness: 106, blur: 0.3 }], ['Cinéma', { contrast: 118, saturation: 88, warmth: -12, vignette: 45 }],
+      ['Matin', { brightness: 108, warmth: 18, saturation: 105 }], ['Soirée', { brightness: 92, warmth: 30, vignette: 35, contrast: 110 }],
+    ];
+    function pickable() { return state.library.filter(l => l.type !== 'youtube' || true); }
+    function render() {
+      const lst = pickable();
+      if (!src || !libItem(src.id)) src = libItem(view.fxId) || lst[0] || null;
+      if (!src) { root().innerHTML = `<div class="head"><div><h1>Effets</h1><div class="subt">L’atelier de retouche de tes vidéos et photos.</div></div></div><div class="empty-note">Ta bibliothèque est vide : importe d’abord une vidéo ou une photo.</div>`; return; }
+      ed = cleanEdits(src.edits || DEFAULT_EDITS); dirty = false;
+      const isV = src.type !== 'image', isImg = src.type === 'image';
+      root().innerHTML = `
+        <div class="head"><div><h1>Effets</h1><div class="subt">Retouches non destructives : l’original n’est jamais modifié.</div></div>
+          <div class="row"><button class="btn" id="fxReset">Tout réinitialiser</button>${src.edits ? '<button class="btn" id="fxUpdate">Mettre à jour cette version</button>' : ''}<button class="btn primary" id="fxSave">Enregistrer comme nouvelle version</button></div></div>
+        <div class="strip" id="fxStrip">${lst.map(l => `<button class="card ${l.id === src.id ? 'sel' : ''}" data-fx="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}" data-nobadge="1"></div><span class="t" style="font-size:12px">${esc(l.name)}</span></button>`).join('')}</div>
+        <div class="fx">
+          <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+            <div class="stage" id="fxStage"></div>
+            ${isV ? `<div class="row" style="gap:12px">
+                <button class="btn" id="fxPlay" style="width:44px;padding:0;justify-content:center" aria-label="Lecture">▶</button>
+                <span class="subt" style="margin:0;font-variant-numeric:tabular-nums" id="fxTime">0:00.0</span>
+                <span style="flex:1"></span>
+                <button class="btn" id="fxIn">✂ Début ici</button><button class="btn" id="fxOut">✂ Fin ici</button>
+              </div>
+              <div class="tl" id="fxTl"><div class="keep"></div><div class="h" data-h="in"></div><div class="h" data-h="out"></div><div class="ph"></div></div>
+              <div class="subt" style="margin:0" id="fxTrimInfo"></div>` : ''}
+            <div class="row"><span class="subt" style="margin:0">${esc(src.name)} · ${typeName(src.type)}${src.edits ? ' · version retouchée' : ''}</span></div>
+          </div>
+          <div class="tools">
+            <details class="tool" open><summary>Couleur et lumière</summary><div class="in">
+              <div class="chips">${PRESETS.map(([n], i) => `<button type="button" class="chip" data-preset-fx="${i}">${n}</button>`).join('')}</div>
+              ${sl('brightness', 'Luminosité', 0, 200, 1, '%')}${sl('contrast', 'Contraste', 0, 200, 1, '%')}${sl('saturation', 'Saturation', 0, 300, 1, '%')}
+              ${sl('warmth', 'Chaleur', -100, 100, 1)}${sl('hue', 'Teinte', -180, 180, 1, '°')}${sl('blur', 'Flou', 0, 20, 0.1)}${sl('vignette', 'Vignettage', 0, 100, 1)}
+              <label class="field">Filtre prêt à l’emploi<select data-k="look">${LOOKS}</select></label>
+            </div></details>
+            <details class="tool"><summary>Cadrage</summary><div class="in">
+              ${sl('zoom', 'Zoom', 100, 400, 1, '%')}${sl('panX', 'Horizontal', -50, 50, 1)}${sl('panY', 'Vertical', -50, 50, 1)}
+              <label class="row" style="gap:8px;font-size:13px"><span class="switch"><input type="checkbox" data-k="flip" aria-label="Miroir"><span></span></span>Effet miroir</label>
+            </div></details>
+            ${isV ? `<details class="tool"><summary>Vitesse, son et fondus</summary><div class="in">
+              <label class="field">Vitesse<select data-k="speed"><option value="0.25">× 0,25 (ralenti)</option><option value="0.5">× 0,5</option><option value="0.75">× 0,75</option><option value="1">Normale</option><option value="1.25">× 1,25</option><option value="1.5">× 1,5</option><option value="2">× 2 (accéléré)</option><option value="4">× 4</option></select></label>
+              <label class="row" style="gap:8px;font-size:13px"><span class="switch"><input type="checkbox" data-k="mute" aria-label="Couper le son"><span></span></span>Couper le son</label>
+              ${sl('fadeIn', 'Fondu entrée', 0, 10, 0.5, ' s')}${sl('fadeOut', 'Fondu sortie', 0, 10, 0.5, ' s')}
+            </div></details>` : `<details class="tool"><summary>Fondus</summary><div class="in">${sl('fadeIn', 'Fondu entrée', 0, 10, 0.5, ' s')}${sl('fadeOut', 'Fondu sortie', 0, 10, 0.5, ' s')}</div></details>`}
+            <details class="tool"><summary>Texte par-dessus</summary><div class="in">
+              <label class="field">Texte<input data-t="content" placeholder="Ex. : Bûches de Noël · -20 %"></label>
+              <div class="grid2">
+                <label class="field">Position<select data-t="pos"><option value="top">En haut</option><option value="center">Au centre</option><option value="bottom">En bas</option></select></label>
+                <label class="field">Police<select data-t="font"><option value="sans">Moderne</option><option value="serif">Élégante</option><option value="script">Manuscrite</option></select></label>
+                <label class="field">Style<select data-t="style"><option value="shadow">Ombre douce</option><option value="band">Bandeau</option><option value="none">Simple</option></select></label>
+                <label class="field">Couleur<input type="color" data-t="color" style="height:38px;padding:2px"></label>
+              </div>
+              ${sl('t.size', 'Taille', 2, 20, 0.5)}
+              <button type="button" class="btn" id="fxAiText">✨ Proposer des textes avec l’IA</button>
+              <div class="chips" id="fxAiTexts"></div>
+            </div></details>
+            <details class="tool"><summary>Filtres IA</summary><div class="in">
+              ${isImg ? `<div class="subt" style="margin:0">Crée une nouvelle photo transformée par l’IA, à partir de la photo retouchée.</div>
+                <label class="field">Service<select id="fxAiProv"><option value="openai">OpenAI</option><option value="stability">Stability AI</option></select></label>
+                <div class="chips">${AI.STYLES.map(s => `<button type="button" class="chip" data-ai-style="${s.id}">${s.name}</button>`).join('')}</div>
+                <label class="field">Ou décris l’effet voulu<input id="fxAiPrompt" placeholder="Ex. : ambiance chaleureuse de boulangerie au petit matin"></label>
+                <button type="button" class="btn primary" id="fxAiGo">Appliquer l’effet IA</button>
+                <div class="subt" id="fxAiStatus" style="margin:0"></div>`
+              : `<div class="note">Les filtres IA s’appliquent aux <b>photos</b>. Transformer une vidéo image par image n’est pas faisable dans le navigateur. Pour une vidéo, utilise les réglages de couleur et les filtres prêts à l’emploi.</div>`}
+            </div></details>
+            ${isImg ? `<details class="tool"><summary>Exporter</summary><div class="in"><div class="subt" style="margin:0">Crée un vrai fichier image avec les retouches (sans le texte ni le cadrage).</div><button type="button" class="btn" id="fxExport">Exporter en JPG dans la bibliothèque</button></div></details>` : ''}
+          </div>
+        </div>`;
+      fillAll($('#fxStrip'));
+      bindValues(); buildStage();
+    }
+    function bindValues() {
+      root().querySelectorAll('[data-k]').forEach(el => {
+        const k = el.dataset.k, v = k === 't.size' ? ed.text.size : ed[k];
+        if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+      });
+      root().querySelectorAll('[data-t]').forEach(el => { el.value = ed.text[el.dataset.t]; });
+      outputs();
+    }
+    function outputs() {
+      root().querySelectorAll('[data-o]').forEach(o => {
+        const k = o.dataset.o, v = k === 't.size' ? ed.text.size : ed[k];
+        o.textContent = ['brightness', 'contrast', 'saturation', 'zoom'].includes(k) ? v + '%' : k === 'hue' ? v + '°' : ['fadeIn', 'fadeOut'].includes(k) ? v + ' s' : v;
+      });
+    }
+    async function buildStage() {
+      cancelAnimationFrame(raf);
+      const st = $('#fxStage'); st.innerHTML = ''; st.style.containerType = 'inline-size';
+      const wrap = document.createElement('div'); wrap.className = 'wrap'; st.appendChild(wrap);
+      if (src.type === 'youtube') { const i = document.createElement('img'); i.src = ytThumb(src.youtubeId).replace('hqdefault', 'maxresdefault'); i.onerror = () => { i.src = ytThumb(src.youtubeId); }; i.className = 'img'; i.style.objectFit = 'cover'; media = i; wrap.appendChild(i); dur = 0; }
+      else {
+        const url = await thumbUrl(src.file);
+        if (src.type === 'video') {
+          const v = document.createElement('video'); v.src = url; v.muted = true; v.playsInline = true; v.preload = 'auto'; media = v; wrap.appendChild(v);
+          v.addEventListener('loadedmetadata', () => { dur = v.duration || 0; if (ed.trimStart) v.currentTime = ed.trimStart; drawTimeline(); });
+          v.addEventListener('timeupdate', () => { const end = ed.trimEnd || dur; if (!v.paused && end && v.currentTime >= end) { v.currentTime = ed.trimStart || 0; } });
+          const tick = () => { drawTimeline(); raf = requestAnimationFrame(tick); }; raf = requestAnimationFrame(tick);
+        } else { const d = document.createElement('div'); d.className = 'img'; d.style.backgroundImage = `url("${url}")`; media = d; wrap.appendChild(d); }
+      }
+      apply();
+    }
+    function apply() {
+      const st = $('#fxStage'); if (!st || !media) return;
+      media.style.filter = editsFilter(ed, true, st.clientHeight / 1080);
+      st.querySelector('.wrap').style.transform = editsTransform(ed);
+      if (media.tagName === 'VIDEO') { media.playbackRate = ed.speed; }
+      st.querySelectorAll('.ov').forEach(o => o.remove());
+      editOverlays(ed, 'cqw').forEach(o => { o.classList.add('ov'); st.appendChild(o); });
+      outputs();
+    }
+    function drawTimeline() {
+      const tl = $('#fxTl'); if (!tl || !dur) return;
+      const a = (ed.trimStart / dur) * 100, b = ((ed.trimEnd || dur) / dur) * 100;
+      tl.querySelector('.keep').style.cssText = `left:${a}%;width:${Math.max(0, b - a)}%`;
+      tl.querySelector('[data-h=in]').style.left = a + '%'; tl.querySelector('[data-h=out]').style.left = b + '%';
+      tl.querySelector('.ph').style.left = (media.currentTime / dur * 100) + '%';
+      $('#fxTime').textContent = fmtTimeFine(media.currentTime) + ' / ' + fmtTimeFine(dur);
+      const kept = (ed.trimEnd || dur) - ed.trimStart;
+      $('#fxTrimInfo').textContent = `Gardé : de ${fmtTimeFine(ed.trimStart)} à ${fmtTimeFine(ed.trimEnd || dur)} · durée ${fmtTimeFine(kept / (ed.speed || 1))}${ed.trimStart || ed.trimEnd ? '' : ' (vidéo entière)'}`;
+      const pb = $('#fxPlay'); if (pb) pb.textContent = media.paused ? '▶' : '❚❚';
+    }
+    function change() { dirty = true; apply(); }
+    // Événements de l'atelier
+    root().addEventListener('input', e => {
+      const el = e.target;
+      if (el.dataset.k) { const k = el.dataset.k; const v = el.type === 'checkbox' ? el.checked : (k === 'look' ? el.value : +el.value); if (k === 't.size') ed.text.size = v; else ed[k] = v; change(); }
+      else if (el.dataset.t) { ed.text[el.dataset.t] = el.value; change(); }
+    });
+    root().addEventListener('change', e => { if (e.target.dataset.k === 'speed' || e.target.dataset.k === 'look') { ed[e.target.dataset.k] = e.target.dataset.k === 'speed' ? +e.target.value : e.target.value; change(); } });
+    root().addEventListener('click', async e => {
+      const t = e.target;
+      const pick = t.closest('[data-fx]'); if (pick) { if (dirty && !confirm('Abandonner les retouches non enregistrées ?')) return; src = libItem(pick.dataset.fx); view.fxId = src.id; return render(); }
+      const pr = t.closest('[data-preset-fx]'); if (pr) { Object.assign(ed, { brightness: 100, contrast: 100, saturation: 100, warmth: 0, blur: 0, vignette: 0 }, PRESETS[+pr.dataset.presetFx][1]); bindValues(); return change(); }
+      if (t.id === 'fxReset') { ed = cleanEdits(DEFAULT_EDITS); bindValues(); return change(); }
+      if (t.id === 'fxPlay' && media && media.tagName === 'VIDEO') { if (media.paused) { if (media.currentTime < ed.trimStart || (ed.trimEnd && media.currentTime >= ed.trimEnd)) media.currentTime = ed.trimStart; media.play(); } else media.pause(); return; }
+      if (t.id === 'fxIn' && media) { ed.trimStart = Math.min(media.currentTime, (ed.trimEnd || dur) - 0.5); return change(); }
+      if (t.id === 'fxOut' && media) { ed.trimEnd = Math.max(media.currentTime, ed.trimStart + 0.5); if (dur && ed.trimEnd >= dur - 0.05) ed.trimEnd = 0; return change(); }
+      if (t.id === 'fxSave') return saveVersion(false);
+      if (t.id === 'fxUpdate') return saveVersion(true);
+      if (t.id === 'fxAiText') return aiText();
+      const tx = t.closest('[data-ai-text]'); if (tx) { ed.text.content = tx.dataset.aiText; bindValues(); return change(); }
+      const st = t.closest('[data-ai-style]'); if (st) return aiPhoto(AI.STYLES.find(s => s.id === st.dataset.aiStyle).prompt, st.textContent);
+      if (t.id === 'fxAiGo') { const p = $('#fxAiPrompt').value.trim(); if (!p) return toast('Décris l’effet voulu ou choisis un style'); return aiPhoto(p + '. Keep the same subject and composition.', 'IA'); }
+      if (t.id === 'fxExport') return exportPhoto();
+    });
+    // Poignées de coupe sur la frise
+    root().addEventListener('pointerdown', e => {
+      const tl = e.target.closest('#fxTl'); if (!tl || !dur) return;
+      const h = e.target.closest('[data-h]');
+      const at = ev => { const r = tl.getBoundingClientRect(); return Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur; };
+      if (!h) { media.currentTime = at(e); return; }
+      tl.setPointerCapture(e.pointerId);
+      const move = ev => { const s = at(ev); if (h.dataset.h === 'in') ed.trimStart = Math.min(s, (ed.trimEnd || dur) - 0.5); else { ed.trimEnd = Math.max(s, ed.trimStart + 0.5); if (ed.trimEnd >= dur - 0.05) ed.trimEnd = 0; } media.currentTime = h.dataset.h === 'in' ? ed.trimStart : (ed.trimEnd || dur) - 0.05; dirty = true; drawTimeline(); };
+      const up = () => { tl.removeEventListener('pointermove', move); tl.removeEventListener('pointerup', up); };
+      tl.addEventListener('pointermove', move); tl.addEventListener('pointerup', up);
+    });
+    const isDefault = e => JSON.stringify(cleanEdits(e)) === JSON.stringify(cleanEdits(DEFAULT_EDITS));
+    async function saveVersion(update) {
+      if (isDefault(ed)) return toast('Aucune retouche à enregistrer');
+      if (update && src.edits) { src.edits = cleanEdits(ed); dirty = false; await save('Version mise à jour · appliquée au prochain passage'); return; }
+      const base = src.base ? libItem(src.base) || src : src;
+      const n = state.library.filter(x => x.base === base.id).length + 1;
+      const v = { id: 'v:' + uid(), type: base.type, file: base.file, youtubeId: base.youtubeId, name: (base.name + ' (retouche ' + n + ')').slice(0, 120), addedAt: new Date().toISOString(), base: base.id, edits: cleanEdits(ed) };
+      state.library.splice(state.library.indexOf(base) + n, 0, v);
+      src = v; view.fxId = v.id; dirty = false;
+      await save('Nouvelle version enregistrée dans la bibliothèque');
+    }
+    async function aiText() {
+      const box = $('#fxAiTexts'); box.innerHTML = '<span class="subt" style="margin:0">L’IA réfléchit…</span>';
+      try { const list = await AI.writeText(src.name, state.settings.storeName); box.innerHTML = list.map(t => `<button type="button" class="chip" data-ai-text="${esc(t)}">${esc(t)}</button>`).join(''); }
+      catch (e) { box.innerHTML = ''; toast(e.message); }
+    }
+    async function flatten(type = 'image/png', q) {
+      const f = await libFile(src.file); const bmp = await createImageBitmap(f);
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      const x = c.getContext('2d'); x.filter = editsFilter(ed, true, bmp.height / 1080) || 'none'; x.drawImage(bmp, 0, 0);
+      return new Promise(r => c.toBlob(r, type, q));
+    }
+    async function addFile(blob, name) {
+      const nm = await uniqueName(name); const w = await (await lib.getFileHandle(nm, { create: true })).createWritable(); await w.write(blob); await w.close();
+      await syncLibrary(); const it = state.library.find(l => l.file === nm); return it;
+    }
+    async function aiPhoto(prompt, label) {
+      const prov = $('#fxAiProv').value, st = $('#fxAiStatus');
+      if (!AI.ready(prov)) return toast('Ajoute d’abord ta clé ' + AI.PROVIDERS[prov].name + ' dans Réglages › Connexions IA');
+      st.textContent = 'Envoi de la photo à ' + AI.PROVIDERS[prov].name + '… (environ 20 à 60 s)';
+      try {
+        const img = new File([await flatten()], 'photo.png', { type: 'image/png' });
+        const out = await AI.stylize(prov, img, prompt);
+        const it = await addFile(out, `${src.name.replace(/[\\/:*?"<>|]/g, '-')} (IA ${label.replace(/[^\p{L}\p{N} ]/gu, '').trim()}).png`);
+        st.textContent = 'Nouvelle photo ajoutée à la bibliothèque.';
+        if (it) { src = it; view.fxId = it.id; render(); }
+      } catch (e) { st.textContent = 'Échec : ' + e.message; }
+    }
+    async function exportPhoto() {
+      try { const it = await addFile(await flatten('image/jpeg', 0.92), `${src.name.replace(/[\\/:*?"<>|]/g, '-')} (retouchée).jpg`); toast('Photo exportée dans la bibliothèque'); if (it) { src = it; view.fxId = it.id; render(); } }
+      catch (e) { toast('Export impossible : ' + e.message); }
+    }
+    return { render, leave() { cancelAnimationFrame(raf); if (media && media.pause) media.pause(); } };
+  })();
+
+  // ---------- Filigrane ----------
+  const wmForm = () => ({ enabled: $('#wmEnabled').checked, position: $('#wmPos').value, opacity: +$('#wmOp').value, size: +$('#wmSize').value, margin: +$('#wmMargin').value });
+  async function wmRefresh() {
+    const w = { ...state.settings.watermark, ...wmForm() };
+    $('#wmOpV').textContent = Math.round(w.opacity * 100) + ' %'; $('#wmSizeV').textContent = w.size + ' % de la largeur'; $('#wmMarginV').textContent = w.margin + ' %';
+    $('#wmName').textContent = w.file ? 'Logo enregistré dans la bibliothèque' : 'Aucun logo choisi';
+    const img = $('#wmImg'), u = w.file ? await thumbUrl(w.file) : '';
+    if (u) { img.src = u; img.style.display = w.enabled ? '' : 'none'; placeWm(img, w); } else img.style.display = 'none';
+  }
+  function fillWatermark() {
+    const w = state.settings.watermark;
+    $('#wmEnabled').checked = w.enabled; $('#wmPos').value = w.position; $('#wmOp').value = w.opacity; $('#wmSize').value = w.size; $('#wmMargin').value = w.margin;
+    wmRefresh();
+  }
+  ['#wmEnabled', '#wmPos', '#wmOp', '#wmSize', '#wmMargin'].forEach(s => $(s).addEventListener('input', wmRefresh));
+  $('#wmFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (kindOf(f.name) !== 'image') return toast('Choisis une image (PNG transparent conseillé)');
+    const name = '_filigrane-' + Date.now().toString(36) + '.' + ext(f.name);
+    try {
+      await copyIn(f, name);
+      const old = state.settings.watermark.file;
+      state.settings.watermark = { ...state.settings.watermark, ...wmForm(), file: name, enabled: true };
+      if (old && old !== name) { try { await lib.removeEntry(old); } catch {} }
+      await save('Logo enregistré'); fillWatermark();
+    } catch { toast('Copie du logo impossible'); }
+  };
+  $('#wmSave').onclick = () => { state.settings.watermark = { ...state.settings.watermark, ...wmForm() }; save('Filigrane enregistré'); };
+
+  // =================================================================
+  //   RÉGLAGES (5 sous-onglets)
+  // =================================================================
+  const Settings = (() => {
+    const body = () => $('#setBody');
+    const line = (label, sub, ctrl, id = '') => `<div class="line"${id ? ` id="${id}"` : ''}><div class="lbl">${label}${sub ? `<small>${sub}</small>` : ''}</div>${ctrl}</div>`;
+    const sw = (id, on, label) => `<span class="switch"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} aria-label="${label}"><span></span></span>`;
+    const h2 = t => `<h2 style="font-size:17px;margin-top:14px">${t}</h2>`;
+    let msAccounts = [];
+    function render() {
+      document.querySelectorAll('#setTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === view.tab));
+      ({ media, display, ms, ai, backup })[view.tab]();
+    }
+    // --- Emplacement des médias
+    function media() {
+      body().innerHTML = `${h2('Bibliothèque')}<div class="group">
+        ${line('Dossier de la bibliothèque', esc(lib.name) + ' · vidéos, photos, playlists et réglages', '<button class="btn" id="changeFolder">Changer…</button>')}
+        ${line('Actualiser', 'Après avoir copié des fichiers directement dans le dossier', '<button class="btn" id="rescan">Actualiser</button>')}
+      </div>
+      ${h2('Copie locale sur ce PC')}<div class="group">
+        ${line('Dossier local', '<span id="cacheStatus"></span>', `${cache ? '<button class="btn" id="cacheOff">Désactiver</button>' : ''}<button class="btn" id="cachePick">${cache ? 'Changer…' : 'Choisir un dossier…'}</button>`)}
+      </div>
+      <div class="note">Les fichiers des playlists diffusées sur les écrans sont copiés dans ce dossier, puis effacés quand ils n’en font plus partie. Les écrans lisent la copie locale : la lecture est plus fluide, même si la bibliothèque est sur le NAS.</div>`;
+      showCache(Cache.status);
+    }
+    // --- Affichage
+    function palCard(p, on, which) {
+      const v = p.vars;
+      return `<button class="pal ${on ? 'on' : ''}" data-pal="${which}:${p.id}" title="${esc(p.name)}"><span class="sw"><i style="background:${v['--side']}"></i><b style="background:${v['--bg']}"><u style="background:${p.accent};width:60%"></u><u style="background:${v['--sel']};width:85%"></u><u style="background:${v['--fill']};width:70%"></u></b></span>${esc(p.name)}</button>`;
+    }
+    function display() {
+      const mode = lsGet('odm-theme') || 'auto', pl = lsGet('odm-pal-light') || PALETTES.light[0].id, pd = lsGet('odm-pal-dark') || PALETTES.dark[0].id, s = state.settings;
+      body().innerHTML = `${h2('Thème')}<div class="group">${line('Apparence', 'Propre à cet ordinateur', `<div class="seg" id="themeSeg">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, n]) => `<button data-theme-set="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>`)}</div>
+        ${h2('Palette du thème clair')}<div class="pals">${PALETTES.light.map(p => palCard(p, p.id === pl, 'light')).join('')}</div>
+        ${h2('Palette du thème sombre')}<div class="pals">${PALETTES.dark.map(p => palCard(p, p.id === pd, 'dark')).join('')}</div>
+        ${h2('Diffusion sur les écrans')}<div class="group">
+          ${line('Nom de la boutique', 'Affiché sur l’écran d’attente', `<input id="sName" value="${esc(s.storeName)}" aria-label="Nom de la boutique">`)}
+          ${line('Texte de l’écran d’attente', 'Quand rien n’est programmé', `<input id="sFallback" value="${esc(s.fallbackText)}" aria-label="Texte de l’écran d’attente">`)}
+          ${line('Durée d’une photo', 'En secondes, par défaut', `<input type="number" id="sDur" min="2" max="3600" value="${s.defaultImageDuration}" aria-label="Durée d’une photo">`)}
+          ${line('Transition', '', `<select id="sTrans" aria-label="Transition"><option value="fade" ${s.transition === 'fade' ? 'selected' : ''}>Fondu enchaîné</option><option value="none" ${s.transition === 'none' ? 'selected' : ''}>Coupe franche</option></select>`)}
+          ${line('Durée du fondu', 'En secondes', `<input type="number" id="sTransDur" min="0" max="5" step="0.1" value="${s.transitionDuration}" aria-label="Durée du fondu">`)}
+          ${line('Son des vidéos', '', sw('sSound', s.sound, 'Son des vidéos'))}
+        </div><div><button class="btn primary" id="sSave">Enregistrer</button></div>
+        ${h2('Cet ordinateur')}<div class="group">
+          ${line('Lancer les écrans à l’ouverture', 'Pour le PC de la boutique. Autorise les fenêtres pop-up pour ce site.', sw('autostart', lsGet('odm-autostart') === '1', 'Lancer les écrans à l’ouverture'))}
+          ${line('Écrans branchés', displays.length ? esc(displays.map(displayName).join(' — ')) : 'Pour choisir sur quel écran s’affiche chaque playlist', '<button class="btn" id="detect">Détecter</button>')}
+          ${deferred ? line('Installer l’application', 'Une icône sur le bureau, une fenêtre à part', '<button class="btn primary" id="installBtn">Installer</button>') : ''}
+        </div>`;
+    }
+    // --- Connexion Microsoft
+    async function ms() {
+      const c = MS.cfg();
+      body().innerHTML = `<div class="note"><b>Pour relier ton compte Microsoft (OneDrive), il faut un « ID d’application ».</b> C’est gratuit et ça ne se fait qu’une fois :
+        <ol><li>Va sur <b>portal.azure.com</b>, puis <b>Inscriptions d’applications</b> › <b>Nouvelle inscription</b>.</li>
+        <li>Nom : « O Display ». Types de comptes : <b>comptes personnels et professionnels</b>.</li>
+        <li>URI de redirection : choisis <b>Application monopage (SPA)</b> et colle : <span class="copy">${esc(MS.redirectUri())}</span></li>
+        <li>Copie l’<b>ID d’application (client)</b> et colle-le ci-dessous.</li></ol></div>
+        <div class="group">
+          ${line('ID d’application (client)', 'Fourni par le portail Azure', `<input id="msClient" value="${esc(c.clientId)}" placeholder="00000000-0000-0000-0000-000000000000" aria-label="ID d’application">`)}
+          ${line('Type de comptes', '', `<select id="msTenant" aria-label="Type de comptes"><option value="common" ${c.tenant === 'common' ? 'selected' : ''}>Personnels et professionnels</option><option value="consumers" ${c.tenant === 'consumers' ? 'selected' : ''}>Personnels uniquement</option><option value="organizations" ${c.tenant === 'organizations' ? 'selected' : ''}>Professionnels uniquement</option></select>`)}
+        </div>
+        <div class="row"><button class="btn" id="msSaveCfg">Enregistrer</button><button class="btn primary" id="msLogin" ${c.clientId ? '' : 'disabled'}>Se connecter avec Microsoft</button></div>
+        ${h2('Comptes connectés')}<div class="group" id="msAccounts"><div class="line"><div class="lbl"><small>Chargement…</small></div></div></div>`;
+      msAccounts = c.clientId ? await MS.accounts() : [];
+      const box = $('#msAccounts'); if (!box) return;
+      box.innerHTML = msAccounts.length ? msAccounts.map(a => line(esc(a.name || a.username), esc(a.username) + ' · <span data-quota="' + esc(a.homeAccountId) + '"></span>', `<button class="btn danger" data-ms-out="${esc(a.homeAccountId)}">Déconnecter</button>`)).join('')
+        : line('Aucun compte connecté', c.clientId ? 'Clique sur « Se connecter avec Microsoft »' : 'Renseigne d’abord l’ID d’application', '');
+      msAccounts.forEach(async a => { try { const q = await MS.quota(a); const el = document.querySelector(`[data-quota="${CSS.escape(a.homeAccountId)}"]`); if (q && el) el.textContent = `OneDrive : ${fmtSize(q.used)} utilisés sur ${fmtSize(q.total)}`; } catch {} });
+    }
+    // --- Connexions IA
+    function ai() {
+      body().innerHTML = `<div class="note">Les clés sont enregistrées <b>uniquement sur cet ordinateur</b>, jamais dans le dossier de la bibliothèque ni sur GitHub. L’utilisation de ces services est facturée par chaque fournisseur, à l’usage.</div>
+        ${Object.entries(AI.PROVIDERS).map(([id, p]) => { const g = AI.get(id); return `${h2(esc(p.name))}<div class="group">
+          ${line('Utilisé pour', esc(p.use), `<a class="link" href="${p.keyUrl}" target="_blank" rel="noopener">Obtenir une clé ›</a>`)}
+          ${line('Clé d’API', g.key ? 'Enregistrée' : 'Non renseignée', `<input type="password" data-ai-key="${id}" value="${esc(g.key)}" placeholder="Colle ta clé ici" autocomplete="off" aria-label="Clé ${esc(p.name)}">`)}
+          ${line('Modèle', 'Laisse la valeur proposée si tu ne sais pas', `<input data-ai-model="${id}" value="${esc(g.model)}" aria-label="Modèle ${esc(p.name)}">`)}
+          ${line('Vérifier la connexion', `<span data-ai-st="${id}"></span>`, `<button class="btn" data-ai-test="${id}">Tester</button>`)}
+        </div>`; }).join('')}
+        <div><button class="btn primary" id="aiSave">Enregistrer les clés</button></div>`;
+    }
+    // --- Sauvegarde des données
+    async function backup() {
+      const c = Backup.conf();
+      const accs = MS.cfg().clientId ? await MS.accounts() : [];
+      body().innerHTML = `${!accs.length ? `<div class="note">Connecte d’abord un ou plusieurs comptes OneDrive dans <b>Connexion Microsoft</b>.</div>` : ''}
+        ${h2('Comptes OneDrive de sauvegarde')}<div class="group">${accs.length ? accs.map(a => line(esc(a.name || a.username), esc(a.username), sw('bk-' + a.homeAccountId.replace(/[^\w]/g, ''), c.accounts.includes(a.homeAccountId), 'Sauvegarder sur ' + (a.username || '')).replace('<input', `<input data-bk-acc="${esc(a.homeAccountId)}"`))).join('') : line('Aucun compte', 'Ajoute un compte dans Connexion Microsoft', '')}</div>
+        ${h2('Contenu et fréquence')}<div class="group">
+          ${line('Dossier dans OneDrive', 'Créé automatiquement', `<input id="bkFolder" value="${esc(c.folder)}" aria-label="Dossier OneDrive">`)}
+          ${line('Inclure les vidéos et photos', 'Seuls les fichiers nouveaux ou modifiés sont envoyés', sw('bkMedia', c.media, 'Inclure les médias'))}
+          ${line('Sauvegarde automatique', 'Chaque jour, tant que l’application est ouverte', `<select id="bkAuto" aria-label="Sauvegarde automatique"><option value="off" ${c.auto === 'off' ? 'selected' : ''}>Désactivée</option><option value="daily" ${c.auto === 'daily' ? 'selected' : ''}>Chaque jour</option></select> <input type="time" id="bkTime" value="${esc(c.time)}" style="min-width:0;width:110px" aria-label="Heure">`)}
+          ${line('Dernière sauvegarde', `<span id="bkLast">${c.last ? (c.last.ok ? '✓ ' : '⚠ ') + esc(c.last.msg) + ' · ' + new Date(c.last.at).toLocaleString('fr-FR') : 'Jamais'}</span>`, `<button class="btn primary" id="bkNow" ${accs.length ? '' : 'disabled'}>Sauvegarder maintenant</button>`)}
+        </div><div class="subt" id="bkStatus" style="margin:0"></div>
+        ${h2('Restaurer')}<div class="group">
+          ${line('Depuis le compte', 'Remplace les playlists et réglages actuels', `<select id="bkFrom" aria-label="Compte">${accs.map(a => `<option value="${esc(a.homeAccountId)}">${esc(a.username)}</option>`).join('')}</select>`)}
+          ${line('Restaurer', 'Les fichiers déjà présents ne sont pas retéléchargés', `<button class="btn" id="bkRestore" ${accs.length ? '' : 'disabled'}>Playlists et réglages</button><button class="btn" id="bkRestoreAll" ${accs.length ? '' : 'disabled'}>+ médias manquants</button>`)}
+        </div>`;
+    }
+    function bkSave() {
+      const c = Backup.conf();
+      c.accounts = [...document.querySelectorAll('[data-bk-acc]')].filter(i => i.checked).map(i => i.dataset.bkAcc);
+      c.folder = ($('#bkFolder').value.trim() || 'O Display Manager').replace(/[\\:*?"<>|]/g, '-');
+      c.media = $('#bkMedia').checked; c.auto = $('#bkAuto').value; c.time = $('#bkTime').value || '23:30';
+      Backup.setConf(c);
+    }
+    // Événements
+    $('#setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { view.tab = b.dataset.tab; render(); } });
+    body().addEventListener('change', e => {
+      const t = e.target;
+      if (t.id === 'autostart') { lsSet('odm-autostart', t.checked ? '1' : null); toast(t.checked ? 'Les écrans s’ouvriront au lancement' : 'Lancement automatique désactivé'); }
+      if (view.tab === 'backup' && (t.dataset.bkAcc !== undefined || ['bkFolder', 'bkMedia', 'bkAuto', 'bkTime'].includes(t.id))) { bkSave(); toast('Réglages de sauvegarde enregistrés'); }
+    });
+    body().addEventListener('click', async e => {
+      const t = e.target.closest('button, a'); if (!t) return;
+      const th = t.dataset.themeSet; if (th) { lsSet('odm-theme', th === 'auto' ? null : th); Appearance.apply(); return render(); }
+      const pal = t.dataset.pal; if (pal) { const [w, id] = pal.split(':'); lsSet(w === 'light' ? 'odm-pal-light' : 'odm-pal-dark', id); if ((lsGet('odm-theme') || 'auto') !== (w === 'light' ? 'light' : 'dark')) { const dark = w === 'dark'; if (Appearance.apply().dark !== dark) toast('Palette enregistrée · elle s’appliquera en thème ' + (dark ? 'sombre' : 'clair')); } Appearance.apply(); return render(); }
+      switch (t.id) {
+        case 'changeFolder': return pick();
+        case 'rescan': sizeCache.clear(); state = await readConfig(); await syncLibrary(); Admin_render(); return toast('Bibliothèque actualisée');
+        case 'cachePick': try { const h = await window.showDirectoryPicker({ id: 'odm-cache', mode: 'readwrite', startIn: 'videos' }); if (lib && await h.isSameEntry(lib)) return toast('Choisis un dossier différent de la bibliothèque'); cache = h; await kvSet('cache', h); render(); toast('Copie locale activée'); Cache.run(); } catch (err) { if (err.name !== 'AbortError') toast('Impossible d’utiliser ce dossier'); } return;
+        case 'cacheOff': cache = null; await kvSet('cache', undefined); render(); return toast('Copie locale désactivée · le dossier n’est pas effacé');
+        case 'sSave': Object.assign(state.settings, { storeName: $('#sName').value.slice(0, 80), fallbackText: $('#sFallback').value.slice(0, 120), defaultImageDuration: Math.min(3600, Math.max(2, +$('#sDur').value || 10)), transition: $('#sTrans').value, transitionDuration: Math.min(5, Math.max(0, +$('#sTransDur').value || 0)), sound: $('#sSound').checked }); return save('Réglages enregistrés');
+        case 'detect': if (!('getScreenDetails' in window)) return toast('Détection disponible dans Edge ou Chrome'); if (await loadDisplays(true)) { render(); toast(displays.length + ' écran(s) détecté(s)'); } else toast('Autorisation refusée'); return;
+        case 'installBtn': if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; return render();
+        case 'msSaveCfg': MS.setCfg({ clientId: $('#msClient').value.trim(), tenant: $('#msTenant').value }); toast('Enregistré'); return render();
+        case 'msLogin': MS.setCfg({ clientId: $('#msClient').value.trim(), tenant: $('#msTenant').value }); try { const a = await MS.login(); toast('Connecté : ' + a.username); } catch (err) { toast('Connexion impossible : ' + (err.errorMessage || err.message || err)); } return render();
+        case 'aiSave': { const c = AI.conf(); document.querySelectorAll('[data-ai-key]').forEach(i => { const id = i.dataset.aiKey; c[id] = { ...(c[id] || {}), key: i.value.trim(), model: document.querySelector(`[data-ai-model="${id}"]`).value.trim() || AI.PROVIDERS[id].model }; }); AI.setConf(c); toast('Clés enregistrées sur cet ordinateur'); return render(); }
+        case 'bkNow': bkSave(); $('#bkStatus').textContent = 'Sauvegarde en cours…'; { const r = await Backup.run(s => { const el = $('#bkStatus'); if (el) el.textContent = s; }); toast(r.ok ? 'Sauvegarde terminée' : 'Sauvegarde : ' + r.msg); } return render();
+        case 'bkRestore': case 'bkRestoreAll': {
+          const acc = (await MS.accounts()).find(a => a.homeAccountId === $('#bkFrom').value); if (!acc) return;
+          if (!confirm('Remplacer les playlists et réglages actuels par ceux de la sauvegarde ?')) return;
+          try { await Backup.restore(acc, t.id === 'bkRestoreAll', s => { const el = $('#bkStatus'); if (el) el.textContent = s; }); await syncLibrary(); Admin_render(); toast('Restauration terminée'); } catch (err) { toast('Restauration impossible : ' + err.message); }
+          return;
+        }
+      }
+      if (t.dataset.msOut) { const a = (await MS.accounts()).find(x => x.homeAccountId === t.dataset.msOut); if (a) await MS.logout(a); return render(); }
+      if (t.dataset.aiTest) {
+        const id = t.dataset.aiTest, st = document.querySelector(`[data-ai-st="${id}"]`);
+        const c = AI.conf(); c[id] = { ...(c[id] || {}), key: document.querySelector(`[data-ai-key="${id}"]`).value.trim(), model: document.querySelector(`[data-ai-model="${id}"]`).value.trim() || AI.PROVIDERS[id].model }; AI.setConf(c);
+        st.textContent = 'Test en cours…';
+        try { await AI.test(id); st.textContent = '✓ Connexion réussie'; } catch (err) { st.textContent = '⚠ ' + err.message; }
+      }
+    });
+    return { render };
+  })();
+  const Admin_render = () => render();
+  function showCache(st) {
+    const el = $('#cacheStatus'); if (!el) return;
+    el.textContent = !cache ? 'Non activée' : st.copying ? `« ${cache.name} » · copie en cours : ${st.copying} (${st.pct} %)` : st.error ? `« ${cache.name} » · ${st.error}` : `« ${cache.name} » · ${st.files} fichier${st.files > 1 ? 's' : ''} · ${fmtSize(st.bytes || 0)}`;
+  }
+  window.onCacheStatus = st => showCache(st);
+  let deferred = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
+
+  // ---------- Rendu global ----------
+  function render() {
+    if (!state || $('#app').hidden) return;
+    renderSide();
+    ({ live: renderLive, screen: renderScreen, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
+  }
+  function refreshLive() {
+    if (!state || $('#app').hidden) return;
+    renderSide();
+    if (view.type === 'live') renderLive();
+    else if (view.type === 'screen') { const sc = curScreen(); $('#scHero').innerHTML = heroHtml(sc, false); }
+  }
+  function setLive(info, blob) {
+    const old = live.get(info.screen);
+    if (blob) { if (old && old.url) URL.revokeObjectURL(old.url); live.set(info.screen, { info, url: URL.createObjectURL(blob) }); }
+    else live.set(info.screen, { info, url: old ? old.url : '' });
+  }
+  async function pollRemoteLive() {
+    try {
+      const d = await lib.getDirectoryHandle(LIVE_DIR);
+      for (const sc of state.screens) {
+        const mine = live.get(sc.id);
+        if (mine && Date.now() - mine.info.at < 3000) continue;
+        try {
+          const info = JSON.parse(await (await (await d.getFileHandle(sc.id + '.json')).getFile()).text());
+          if (mine && mine.info.at >= info.at) continue;
+          let blob = null; try { blob = await (await d.getFileHandle(sc.id + '.jpg')).getFile(); } catch {}
+          setLive(info, blob);
+        } catch {}
+      }
+    } catch {}
+    refreshLive();
+  }
+  let lastLive = 0;
+  bus.addEventListener('message', e => {
+    const m = e.data || {};
+    if ($('#app').hidden) return;
+    if (m.type === 'live') { setLive(m.info, m.blob); if (Date.now() - lastLive > 900) { lastLive = Date.now(); refreshLive(); } }
+    else if (m.type === 'cache') { Cache.status = m.status; showCache(m.status); }
+    else if (m.type === 'state' && state && m.state.rev > state.rev) { state = normalize(m.state); if (view.type !== 'effects') render(); }
+  });
+
+  // ---------- Dossier de la bibliothèque ----------
+  async function pick() {
+    try {
+      const h = await window.showDirectoryPicker({ id: 'odm', mode: 'readwrite', startIn: 'videos' });
+      lib = h; await kvSet('dir', h); start();
+    } catch (e) { if (e.name !== 'AbortError') toast('Impossible d’ouvrir ce dossier'); }
+  }
+  async function start() {
+    $('#welcome').hidden = true; $('#app').hidden = false;
+    thumbs.forEach(u => URL.revokeObjectURL(u)); thumbs.clear(); sizeCache.clear();
+    state = await readConfig();
+    await syncLibrary();
+    if (state.format !== 3 || !state.updatedAt) await writeConfig();
+    await loadDisplays(false);
+    go({ type: 'live' });
+    bus.postMessage({ type: 'state', state });
+    Cache.run();
+    if (lsGet('odm-autostart') === '1') {
+      setTimeout(() => {
+        let blocked = false; state.screens.forEach(s => { if (!liveOf(s.id) && !openScreen(s.id)) blocked = true; });
+        if (blocked) toast('Clique sur « Lancer tous les écrans » (pop-up bloquées)');
+      }, 2500);
+    }
+  }
+  $('#pick').onclick = pick; $('#pick2').onclick = pick;
+  $('#regrant').onclick = async () => { if (await permitted(lib, true)) { if (cache) await permitted(cache, true); start(); } else toast('Accès refusé'); };
+  setInterval(async () => {
+    if (!lib || $('#app').hidden || document.querySelector('dialog[open]') || view.type === 'effects' || view.type === 'settings') return;
+    try {
+      const f = await libFile(CONFIG);
+      if (f.lastModified !== configStamp) { state = await readConfig(); render(); }
+      if (await syncLibrary()) { render(); Cache.run(); }
+    } catch {}
+  }, 15000);
+  setInterval(() => { if (lib && !$('#app').hidden) pollRemoteLive(); }, 5000);
+
+  async function init() {
+    $('#admin').hidden = false; $('#welcome').hidden = false;
+    if (!('showDirectoryPicker' in window)) { $('#unsupported').hidden = false; $('#welcomeFirst').hidden = true; return; }
+    lib = await kvGet('dir'); cache = await kvGet('cache');
+    if (!lib) return;
+    if (await permitted(lib, false)) return start();
+    $('#welcomeFirst').hidden = true; $('#welcomeAgain').hidden = false; $('#againName').textContent = lib.name;
+  }
+  return { init };
+})();

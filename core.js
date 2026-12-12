@@ -1,0 +1,297 @@
+// O Display Manager — application web (gestion + écrans), sans serveur.
+// Médiathèque et listes de diffusion (odm-config.json) dans un dossier choisi (PC ou NAS).
+'use strict';
+
+const $ = s => document.querySelector(s);
+const CONFIG = 'odm-config.json';
+const LIVE_DIR = '_ecrans';
+const VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'];
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'];
+const EFFECTS = ['none', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'kenburns', 'random'];
+const FILTER_NAMES = ['none', 'sepia', 'noir', 'vintage', 'pop', 'dream', 'warm', 'cool', 'dramatic', 'aquarelle'];
+const FILTERS = {
+  none: { css: '' },
+  sepia: { css: 'sepia(.8) contrast(1.05)' },
+  noir: { css: 'grayscale(1) contrast(1.25) brightness(.95)', cls: 'vignette' },
+  vintage: { css: 'sepia(.45) saturate(.8) contrast(1.1) hue-rotate(-10deg) brightness(1.05)', cls: 'vignette' },
+  pop: { css: 'saturate(1.8) contrast(1.15)' },
+  dream: { css: 'saturate(1.2) brightness(1.08) blur(.6px)', cls: 'glow' },
+  warm: { css: 'sepia(.25) saturate(1.3) hue-rotate(-8deg)' },
+  cool: { css: 'saturate(1.1) hue-rotate(12deg) brightness(1.03)' },
+  dramatic: { css: 'contrast(1.4) saturate(1.2) brightness(.9)', cls: 'vignette' },
+  aquarelle: { css: 'url(#aquarelle) saturate(1.3) brightness(1.05)', flat: 'saturate(1.3) brightness(1.05) contrast(.95) blur(.4px)', imageOnly: true },
+};
+const flatFilter = f => (FILTERS[f] && (FILTERS[f].flat ?? FILTERS[f].css)) || '';
+const MOVES = {
+  'zoom-in': ['scale(1)', 'scale(1.18)'], 'zoom-out': ['scale(1.18)', 'scale(1)'],
+  'pan-left': ['scale(1.15) translateX(4%)', 'scale(1.15) translateX(-4%)'], 'pan-right': ['scale(1.15) translateX(-4%)', 'scale(1.15) translateX(4%)'],
+  'pan-up': ['scale(1.15) translateY(4%)', 'scale(1.15) translateY(-4%)'], 'pan-down': ['scale(1.15) translateY(-4%)', 'scale(1.15) translateY(4%)'],
+  kenburns: ['scale(1.05)', 'scale(1.2) translate(-2%,-2%)'], random: ['scale(1.05)', 'scale(1.2) translate(2%,-2%)'], none: ['none', 'none'],
+};
+const DEFAULT_SETTINGS = {
+  storeName: 'O Délices', defaultImageDuration: 10, transition: 'fade', transitionDuration: 1, sound: false, fallbackText: 'Bienvenue',
+  watermark: { enabled: false, file: '', position: 'bottom-right', opacity: 0.85, size: 12, margin: 3 },
+};
+
+const bus = 'BroadcastChannel' in window ? new BroadcastChannel('odm') : { postMessage() {}, addEventListener() {} };
+let lib = null, cache = null, state = null, configStamp = 0;
+
+// ---------- Stockage local (mémorise les dossiers choisis) ----------
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('odm', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function kvGet(k) { const db = await idb(); return new Promise(res => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(undefined); }); }
+async function kvSet(k, v) { const db = await idb(); return new Promise(res => { const t = db.transaction('kv', 'readwrite'); v === undefined ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); }
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const fmtSize = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' Go' : b > 1e6 ? Math.round(b / 1e6) + ' Mo' : Math.max(1, Math.round(b / 1e3)) + ' Ko';
+
+// ---------- Dossiers ----------
+const ext = n => (n.split('.').pop() || '').toLowerCase();
+const kindOf = n => VIDEO_EXT.includes(ext(n)) ? 'video' : IMAGE_EXT.includes(ext(n)) ? 'image' : null;
+async function permitted(h, ask) {
+  if (!h) return false;
+  const o = { mode: 'readwrite' };
+  try {
+    if (await h.queryPermission(o) === 'granted') return true;
+    if (ask && await h.requestPermission(o) === 'granted') return true;
+  } catch {}
+  return false;
+}
+async function libFile(name) { return (await lib.getFileHandle(name)).getFile(); }
+async function libExists(name) { try { await lib.getFileHandle(name); return true; } catch { return false; } }
+// Lecture : copie locale si elle est complète, sinon le fichier de la médiathèque.
+async function playFile(name) {
+  if (cache) {
+    try { const f = await (await cache.getFileHandle(name)).getFile(); const want = await sizeOf(name); if (!want || f.size === want) return f; } catch {}
+  }
+  return libFile(name);
+}
+const sizeCache = new Map();
+async function sizeOf(name) {
+  if (sizeCache.has(name)) return sizeCache.get(name);
+  try { const s = (await libFile(name)).size; sizeCache.set(name, s); return s; } catch { return 0; }
+}
+async function listLibraryFiles() {
+  const out = [];
+  for await (const [name, h] of lib.entries()) {
+    if (h.kind !== 'file' || name.startsWith('_') || name.startsWith('.') || name === CONFIG || /\.(crswap|part)$/i.test(name)) continue;
+    if (kindOf(name)) out.push(name);
+  }
+  return out;
+}
+
+// ---------- Données ----------
+function cleanSchedule(s = {}) {
+  const t = v => (typeof v === 'string' && /^\d{2}:\d{2}$/.test(v) ? v : '');
+  const d = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+  return { startDate: d(s.startDate), endDate: d(s.endDate), startTime: t(s.startTime), endTime: t(s.endTime),
+    days: Array.isArray(s.days) ? [...new Set(s.days.map(Number).filter(n => n >= 0 && n <= 6))].sort() : [] };
+}
+function cleanEntry(it, base = {}, type = 'image') {
+  const pick = (k, def) => it[k] !== undefined ? it[k] : (base[k] !== undefined ? base[k] : def);
+  return {
+    uid: base.uid || it.uid || uid(), ref: base.ref || it.ref,
+    enabled: !!pick('enabled', true),
+    duration: Math.min(3600, Math.max(2, Number(pick('duration', state ? state.settings.defaultImageDuration : 10)) || 10)),
+    effect: EFFECTS.includes(pick('effect', '')) ? pick('effect') : (type === 'image' ? 'kenburns' : 'none'),
+    filter: FILTER_NAMES.includes(pick('filter', '')) ? pick('filter') : 'none',
+    watermark: !!pick('watermark', true),
+    schedule: cleanSchedule(pick('schedule', {})),
+  };
+}
+// ---------- Retouches (non destructives) ----------
+const DEFAULT_EDITS = { trimStart: 0, trimEnd: 0, brightness: 100, contrast: 100, saturation: 100, hue: 0, warmth: 0, blur: 0, vignette: 0,
+  zoom: 100, panX: 0, panY: 0, flip: false, speed: 1, mute: false, fadeIn: 0, fadeOut: 0, look: 'none',
+  text: { content: '', pos: 'bottom', size: 6, color: '#FFFFFF', style: 'shadow', font: 'sans' } };
+function cleanEdits(e) {
+  if (!e || typeof e !== 'object') return null;
+  const n = (v, d, lo, hi) => { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  const t = e.text || {};
+  return {
+    trimStart: n(e.trimStart, 0, 0, 86400), trimEnd: n(e.trimEnd, 0, 0, 86400),
+    brightness: n(e.brightness, 100, 0, 200), contrast: n(e.contrast, 100, 0, 200), saturation: n(e.saturation, 100, 0, 300),
+    hue: n(e.hue, 0, -180, 180), warmth: n(e.warmth, 0, -100, 100), blur: n(e.blur, 0, 0, 20), vignette: n(e.vignette, 0, 0, 100),
+    zoom: n(e.zoom, 100, 100, 400), panX: n(e.panX, 0, -50, 50), panY: n(e.panY, 0, -50, 50), flip: !!e.flip,
+    speed: n(e.speed, 1, 0.25, 4), mute: !!e.mute, fadeIn: n(e.fadeIn, 0, 0, 10), fadeOut: n(e.fadeOut, 0, 0, 10),
+    look: FILTER_NAMES.includes(e.look) ? e.look : 'none',
+    text: { content: String(t.content || '').slice(0, 200), pos: ['top', 'center', 'bottom'].includes(t.pos) ? t.pos : 'bottom',
+      size: n(t.size, 6, 2, 20), color: /^#[0-9a-f]{6}$/i.test(t.color || '') ? t.color : '#FFFFFF',
+      style: ['shadow', 'band', 'none'].includes(t.style) ? t.style : 'shadow', font: ['sans', 'serif', 'script'].includes(t.font) ? t.font : 'sans' },
+  };
+}
+// Filtre CSS (flat : sans le filtre SVG aquarelle, pour les aperçus et le canvas)
+function editsFilter(e, flat, scale = 1) {
+  if (!e) return '';
+  const p = [];
+  const look = e.look && e.look !== 'none' ? (flat ? flatFilter(e.look) : (FILTERS[e.look] || {}).css) : '';
+  if (look) p.push(look);
+  if (e.brightness !== 100) p.push(`brightness(${e.brightness}%)`);
+  if (e.contrast !== 100) p.push(`contrast(${e.contrast}%)`);
+  if (e.saturation !== 100) p.push(`saturate(${e.saturation}%)`);
+  if (e.hue) p.push(`hue-rotate(${e.hue}deg)`);
+  if (e.warmth > 0) p.push(`sepia(${(e.warmth / 250).toFixed(3)}) saturate(${(1 + e.warmth / 400).toFixed(3)})`);
+  if (e.warmth < 0) p.push(`hue-rotate(${(-e.warmth * 0.12).toFixed(1)}deg) saturate(${(1 + e.warmth / 600).toFixed(3)})`);
+  if (e.blur) p.push(`blur(${(e.blur * scale).toFixed(2)}px)`);
+  return p.join(' ');
+}
+function editsTransform(e) {
+  if (!e) return '';
+  const t = [];
+  if (e.zoom !== 100 || e.panX || e.panY) t.push(`scale(${e.zoom / 100}) translate(${e.panX}%, ${e.panY}%)`);
+  if (e.flip) t.push('scaleX(-1)');
+  return t.join(' ');
+}
+const TEXT_FONTS = { sans: "Inter, -apple-system, sans-serif", serif: "'Playfair Display', Georgia, serif", script: "'Great Vibes', cursive" };
+// Calques posés par-dessus le média : vignettage et texte
+function editOverlays(e, unit = 'vw') {
+  const out = [];
+  if (!e) return out;
+  if (e.vignette) { const v = document.createElement('div'); v.style.cssText = `position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at center, transparent ${70 - e.vignette * 0.4}%, rgba(0,0,0,${(e.vignette / 100 * 0.85).toFixed(2)}) 100%)`; out.push(v); }
+  if (e.text && e.text.content) {
+    const t = e.text, d = document.createElement('div');
+    const pos = t.pos === 'top' ? 'top:6%;' : t.pos === 'center' ? 'top:50%;transform:translateY(-50%);' : 'bottom:7%;';
+    const bg = t.style === 'band' ? 'background:rgba(0,0,0,.55);padding:.25em .7em;border-radius:.3em;' : '';
+    const sh = t.style === 'shadow' ? 'text-shadow:0 .05em .25em rgba(0,0,0,.6);' : '';
+    d.style.cssText = `position:absolute;left:0;right:0;${pos}z-index:4;display:flex;justify-content:center;pointer-events:none;padding:0 5%`;
+    const s = document.createElement('span');
+    s.style.cssText = `font-family:${TEXT_FONTS[t.font]};font-weight:${t.font === 'script' ? 400 : 700};font-size:${t.size}${unit};line-height:1.15;color:${t.color};text-align:center;letter-spacing:${t.font === 'sans' ? '-.02em' : '0'};${bg}${sh}`;
+    s.textContent = t.content; d.appendChild(s); out.push(d);
+  }
+  return out;
+}
+
+function normalize(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const set = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
+  set.watermark = { ...DEFAULT_SETTINGS.watermark, ...((s.settings || {}).watermark || {}) };
+  let library = Array.isArray(s.library) ? s.library.filter(x => x && x.id) : [];
+  let screens = Array.isArray(s.screens) ? s.screens.filter(x => x && x.id) : [];
+  let playlists = Array.isArray(s.playlists) ? s.playlists.filter(x => x && x.id) : null;
+  if (!s.library && Array.isArray(s.media)) { // version 1 : une seule liste
+    library = s.media.map(m => ({ id: m.file, type: kindOf(m.file), file: m.file, name: m.name || m.file }));
+    screens = [{ id: 'ecran-1', name: 'Écran 1', items: s.media.map(m => ({ ...m, uid: uid(), ref: m.file })) }];
+  }
+  if (!playlists) { // version 2 : une liste par écran → une playlist par écran
+    playlists = screens.map(sc => ({ id: 'pl-' + sc.id, name: sc.name, items: sc.items || [] }));
+    screens = screens.map(sc => ({ id: sc.id, name: sc.name, playlistId: 'pl-' + sc.id }));
+  }
+  library = library.map(l => ({ id: l.id, type: l.type, file: l.file, youtubeId: l.youtubeId, name: String(l.name || '').slice(0, 120), addedAt: l.addedAt,
+    ...(l.base ? { base: l.base } : {}), ...(l.edits ? { edits: cleanEdits(l.edits) } : {}) }));
+  const byId = new Map(library.map(x => [x.id, x]));
+  playlists = playlists.map(p => ({ id: p.id, name: String(p.name || 'Playlist').slice(0, 80), createdAt: p.createdAt,
+    items: (p.items || []).filter(i => byId.has(i.ref)).map(i => cleanEntry(i, i, byId.get(i.ref).type)) }));
+  if (!playlists.length) playlists = [{ id: 'pl-1', name: 'Ma première playlist', items: [] }];
+  if (!screens.length) screens = [{ id: 'ecran-1', name: 'Écran 1', playlistId: playlists[0].id }];
+  const pIds = new Set(playlists.map(p => p.id));
+  screens = screens.map(sc => ({ id: sc.id, name: String(sc.name || 'Écran').slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null }));
+  return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens };
+}
+async function readConfig() {
+  try { const f = await libFile(CONFIG); configStamp = f.lastModified; return normalize(JSON.parse(await f.text())); }
+  catch { return normalize({}); }
+}
+async function writeConfig() {
+  state.rev = (state.rev || 0) + 1;
+  state.updatedAt = new Date().toISOString();
+  const fh = await lib.getFileHandle(CONFIG, { create: true });
+  const w = await fh.createWritable();
+  await w.write(JSON.stringify(state, null, 2));
+  await w.close();
+  try { configStamp = (await fh.getFile()).lastModified; } catch {}
+  bus.postMessage({ type: 'state', state });
+}
+// Ajoute à la médiathèque les fichiers présents dans le dossier, retire ceux qui ont disparu.
+async function syncLibrary() {
+  const files = await listLibraryFiles(), have = new Set(files);
+  const known = new Set(state.library.filter(x => x.file).map(x => x.file));
+  let changed = false;
+  const before = state.library.length;
+  state.library = state.library.filter(x => x.type === 'youtube' || have.has(x.file));
+  if (state.library.length !== before) {
+    changed = true;
+    const ids = new Set(state.library.map(x => x.id));
+    state.playlists.forEach(p => { p.items = p.items.filter(i => ids.has(i.ref)); });
+  }
+  for (const f of files.sort((a, b) => a.localeCompare(b, 'fr'))) {
+    if (!known.has(f)) { state.library.push({ id: f, type: kindOf(f), file: f, name: f.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); changed = true; }
+  }
+  if (changed) await writeConfig();
+  return changed;
+}
+const libItem = id => state.library.find(x => x.id === id);
+const resolveEntry = e => { const l = libItem(e.ref); return l ? { ...l, ...e, id: e.uid, name: l.name, edits: l.edits || null } : null; };
+const playlistById = id => state.playlists.find(p => p.id === id);
+const playlistOf = sc => (sc && playlistById(sc.playlistId)) || null;
+
+// ---------- Copie locale automatique ----------
+const Cache = {
+  status: { files: 0, bytes: 0, copying: '', pct: 0, error: '' },
+  needed() {
+    const s = new Set();
+    state.screens.forEach(sc => { const p = playlistOf(sc); if (p) p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }); });
+    const w = state.settings.watermark.file; if (w) s.add(w);
+    return s;
+  },
+  async run() {
+    if (!cache || !lib || !state || !navigator.locks) return;
+    await navigator.locks.request('odm-cache', { ifAvailable: true }, async lock => {
+      if (!lock) return;
+      if (!(await permitted(cache, false))) { this.status.error = 'Accès au dossier local à autoriser'; return this.emit(); }
+      const need = this.needed();
+      const present = new Map();
+      for await (const [name, h] of cache.entries()) if (h.kind === 'file') present.set(name, h);
+      // effacer ce qui n'est plus dans aucune liste
+      for (const [name] of present) {
+        if (!need.has(name) && !name.startsWith('.')) { try { await cache.removeEntry(name); } catch {} present.delete(name); }
+      }
+      let files = 0, bytes = 0;
+      for (const name of need) {
+        let src; try { src = await libFile(name); } catch { continue; }
+        let ok = false;
+        if (present.has(name)) { try { ok = (await present.get(name).getFile()).size === src.size; } catch {} }
+        if (!ok) {
+          this.status.copying = name; this.status.pct = 0; this.emit();
+          const tmp = name + '.part';
+          try {
+            const w = await (await cache.getFileHandle(tmp, { create: true })).createWritable();
+            const r = src.stream().getReader(); let done = 0;
+            for (;;) { const { value, done: end } = await r.read(); if (end) break; await w.write(value); done += value.length; const p = Math.round(done / src.size * 100); if (p !== this.status.pct) { this.status.pct = p; this.emit(); } }
+            await w.close();
+            try { await cache.removeEntry(name); } catch {}
+            await (await cache.getFileHandle(tmp)).move(name);
+            ok = true;
+          } catch (e) { try { await cache.removeEntry(tmp); } catch {} this.status.error = 'Copie impossible : ' + name; }
+        }
+        if (ok) { files++; bytes += src.size; }
+      }
+      Object.assign(this.status, { files, bytes, copying: '', pct: 0 });
+      this.emit();
+    });
+  },
+  emit() { bus.postMessage({ type: 'cache', status: this.status }); if (window.onCacheStatus) window.onCacheStatus(this.status); },
+};
+
+// ---------- YouTube ----------
+function youtubeId(url) {
+  const m = String(url).trim().match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/) || String(url).trim().match(/^([\w-]{11})$/);
+  return m ? m[1] : null;
+}
+let ytReady = null;
+function loadYouTube() {
+  if (ytReady) return ytReady;
+  ytReady = new Promise((res, rej) => {
+    window.onYouTubeIframeAPIReady = () => res(window.YT);
+    const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { ytReady = null; rej(new Error('YouTube injoignable')); };
+    document.head.appendChild(s);
+  });
+  return ytReady;
+}
+const ytThumb = id => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+

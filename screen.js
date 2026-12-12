@@ -1,0 +1,319 @@
+// =====================================================================
+//                               ÉCRAN
+// =====================================================================
+const Screen = (() => {
+  let screenId = '', current = null, lastIndex = -1, active = 'A', timer = null, watchdog = null, fallbackTimer = null, gen = 0;
+  let curMedia = null; // élément affiché (video, img) pour l'aperçu en direct
+  let paused = false, imgEnd = 0, imgRemain = 0;
+  const wmCache = { name: '', url: '', img: null };
+  const settings = () => (state && state.settings) || DEFAULT_SETTINGS;
+  const myScreen = () => state && state.screens.find(s => s.id === screenId);
+  const myItems = () => { const p = playlistOf(myScreen()); return p ? p.items : []; };
+  const list = () => myItems().map(resolveEntry).filter(e => e && ODSchedule.isActive(e));
+
+  function status(msg, ms) {
+    const s = $('#status'); s.textContent = msg; s.classList.add('show');
+    clearTimeout(status.t); status.t = setTimeout(() => s.classList.remove('show'), ms || 4000);
+  }
+  async function wmUrl(name) {
+    if (wmCache.name === name) return wmCache.url;
+    if (wmCache.url) URL.revokeObjectURL(wmCache.url);
+    Object.assign(wmCache, { name, url: '', img: null });
+    try { wmCache.url = URL.createObjectURL(await playFile(name)); const i = new Image(); i.src = wmCache.url; wmCache.img = i; } catch {}
+    return wmCache.url;
+  }
+  async function applyWatermark(item) {
+    const w = settings().watermark, el = $('#wm');
+    const on = w.enabled && w.file && (!item || item.watermark !== false);
+    if (!on) { el.style.opacity = 0; return; }
+    const src = await wmUrl(w.file);
+    if (!src) { el.style.opacity = 0; return; }
+    if (el.src !== src) el.src = src;
+    const m = (w.margin ?? 3) + 'vmin';
+    Object.assign(el.style, { width: (w.size || 12) + 'vw', height: 'auto', top: 'auto', bottom: 'auto', left: 'auto', right: 'auto', transform: '' });
+    if (w.position === 'center') Object.assign(el.style, { top: '50%', left: '50%', transform: 'translate(-50%,-50%)' });
+    else { el.style[w.position.startsWith('top') ? 'top' : 'bottom'] = m; el.style[w.position.endsWith('left') ? 'left' : 'right'] = m; }
+    el.style.opacity = w.opacity ?? .85;
+  }
+  async function showFallback() {
+    const s = settings(), w = s.watermark;
+    $('#fbText').textContent = s.fallbackText || 'Bienvenue';
+    $('#fbSub').textContent = s.storeName || '';
+    const logo = w.file ? await wmUrl(w.file) : '';
+    $('#fbLogo').hidden = !logo; if (logo) $('#fbLogo').src = logo;
+    $('#fallback').classList.add('show');
+    $('#wm').style.opacity = 0;
+    ['A', 'B'].forEach(id => { const l = $('#' + id); l.classList.remove('show'); stopLayer(l); });
+    current = null; curMedia = null;
+    clearTimeout(fallbackTimer); fallbackTimer = setTimeout(next, 15000);
+  }
+  function stopLayer(layer) {
+    const v = layer.querySelector('video');
+    if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} }
+    if (layer._yt) { try { layer._yt.destroy(); } catch {} layer._yt = null; }
+    if (layer.dataset.url) { URL.revokeObjectURL(layer.dataset.url); delete layer.dataset.url; }
+    layer.innerHTML = '';
+  }
+
+  async function play(item) {
+    clearTimeout(timer); clearTimeout(watchdog); clearTimeout(fallbackTimer);
+    paused = false;
+    const g = ++gen;
+    const s = settings(), fadeS = s.transition === 'none' ? 0 : (s.transitionDuration ?? 1);
+    const nextId = active === 'A' ? 'B' : 'A', layer = $('#' + nextId), prev = $('#' + active);
+    stopLayer(layer);
+    layer.className = 'layer';
+    layer.style.transition = `opacity ${fadeS}s ease`;
+    let f = FILTERS[item.filter] || FILTERS.none;
+    if (f.imageOnly && item.type !== 'image') f = FILTERS.none;
+    if (f.cls) layer.classList.add(f.cls);
+    let done = false, media = null;
+    const fail = msg => {
+      if (g !== gen) return;
+      status('Lecture impossible : ' + item.name + (msg ? ' (' + msg + ')' : ''));
+      setTimeout(() => { if (g === gen) { current = item; next(); } }, 1500);
+    };
+    const reveal = () => {
+      if (g !== gen || done) return; done = true;
+      clearTimeout(watchdog);
+      $('#fallback').classList.remove('show');
+      layer.classList.add('show'); prev.classList.remove('show');
+      setTimeout(() => { if (g === gen) stopLayer(prev); }, fadeS * 1000 + 150);
+      active = nextId; current = item; curMedia = media;
+      applyWatermark(item);
+    };
+    watchdog = setTimeout(() => fail('délai dépassé'), 25000);
+    const ed = item.edits || null, sc = innerHeight / 1080;
+    const overlays = () => editOverlays(ed).forEach(o => layer.appendChild(o));
+
+    if (item.type === 'youtube') {
+      let YT; try { YT = await loadYouTube(); } catch { return fail('pas de connexion Internet'); }
+      if (g !== gen) return;
+      const box = document.createElement('div'); box.className = 'ytbox'; const holder = document.createElement('div'); box.appendChild(holder);
+      box.style.filter = [f.css, editsFilter(ed, false, sc)].filter(Boolean).join(' ');
+      box.style.transform = editsTransform(ed);
+      layer.appendChild(box); overlays();
+      media = { youtube: item.youtubeId };
+      layer._yt = new YT.Player(holder, {
+        videoId: item.youtubeId, width: '100%', height: '100%',
+        playerVars: { ...(ed && ed.trimStart ? { start: Math.floor(ed.trimStart) } : {}), ...(ed && ed.trimEnd ? { end: Math.ceil(ed.trimEnd) } : {}), autoplay: 1, mute: (s.sound && !(ed && ed.mute)) ? 0 : 1, controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
+        events: {
+          onReady: e => { try { e.target.setPlaybackQuality && e.target.setPlaybackQuality('highres'); if (!s.sound || (ed && ed.mute)) e.target.mute(); if (ed && ed.speed !== 1) e.target.setPlaybackRate(ed.speed); e.target.playVideo(); } catch {} },
+          onStateChange: e => { if (g !== gen) return; if (e.data === 1) reveal(); if (e.data === 0) next(); },
+          onError: () => fail('vidéo YouTube indisponible'),
+        },
+      });
+      return;
+    }
+
+    let src;
+    try { src = URL.createObjectURL(await playFile(item.file)); } catch { return fail('fichier introuvable'); }
+    if (g !== gen) { URL.revokeObjectURL(src); return; }
+    layer.dataset.url = src;
+    if (item.type === 'video') {
+      const v = document.createElement('video');
+      v.playsInline = true; v.preload = 'auto'; v.muted = !s.sound;
+      v.style.filter = [f.css, editsFilter(ed, false, sc)].filter(Boolean).join(' ');
+      v.style.transform = editsTransform(ed);
+      if (ed && ed.mute) v.muted = true;
+      if (ed && (ed.trimStart || ed.trimEnd || ed.fadeIn || ed.fadeOut || ed.speed !== 1)) {
+        v.addEventListener('loadedmetadata', () => { if (ed.trimStart && ed.trimStart < v.duration) v.currentTime = ed.trimStart; v.playbackRate = ed.speed; }, { once: true });
+        if (ed.fadeIn) { v.style.opacity = 0; v.style.transition = `opacity ${ed.fadeIn}s ease`; v.addEventListener('playing', () => requestAnimationFrame(() => { v.style.opacity = 1; }), { once: true }); }
+        let ending = false;
+        v.addEventListener('timeupdate', () => {
+          if (g !== gen) return;
+          const end = ed.trimEnd && ed.trimEnd > ed.trimStart ? Math.min(ed.trimEnd, v.duration || ed.trimEnd) : v.duration;
+          if (ed.fadeOut && !ending && end - v.currentTime <= ed.fadeOut) { ending = true; v.style.transition = `opacity ${ed.fadeOut}s ease`; v.style.opacity = 0; }
+          if (ed.trimEnd && v.currentTime >= end - 0.05) { v.pause(); next(); }
+        });
+      }
+      v.addEventListener('ended', () => { if (g === gen) next(); });
+      v.addEventListener('error', () => fail('format non lu par le navigateur'));
+      v.addEventListener('playing', reveal, { once: true });
+      v.src = src; layer.appendChild(v); overlays(); media = v;
+      const p = v.play();
+      if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => fail('lecture bloquée')); });
+    } else {
+      const img = new Image();
+      img.onload = () => {
+        if (g !== gen) return;
+        media = img;
+        const dur = (item.duration || s.defaultImageDuration || 10) + fadeS;
+        const cover = (innerWidth >= innerHeight) === (img.naturalWidth >= img.naturalHeight);
+        if (!cover) { const bd = document.createElement('div'); bd.className = 'backdrop'; bd.style.backgroundImage = `url("${src}")`; layer.appendChild(bd); }
+        const ph = document.createElement('div');
+        ph.className = cover ? 'photo' : 'fit';
+        ph.style.backgroundImage = `url("${src}")`;
+        ph.style.filter = [f.css, editsFilter(ed, false, sc)].filter(Boolean).join(' ');
+        let eff = item.effect || 'kenburns';
+        if (eff === 'random') eff = ['kenburns', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down'][Math.floor(Math.random() * 7)];
+        let mv;
+        if (eff === 'kenburns') {
+          const zin = Math.random() < .5, dx = (Math.random() * 6 - 3).toFixed(1), dy = (Math.random() * 6 - 3).toFixed(1);
+          const a = 'scale(1.05) translate(0,0)', b = `scale(1.22) translate(${dx}%,${dy}%)`;
+          mv = { from: zin ? a : b, to: zin ? b : a, origin: ['center', 'top left', 'top right', 'bottom left', 'bottom right'][Math.floor(Math.random() * 5)] };
+        } else mv = { from: MOVES[eff][0], to: MOVES[eff][1], origin: 'center' };
+        if (eff !== 'none') {
+          ph.style.setProperty('--from', mv.from); ph.style.setProperty('--to', mv.to);
+          ph.style.transformOrigin = mv.origin; ph.style.animation = `od-move ${dur}s ease-in-out forwards`;
+        }
+        const wrap = document.createElement('div'); wrap.style.cssText = 'position:absolute;inset:0'; wrap.style.transform = editsTransform(ed); wrap.appendChild(ph);
+        if (ed && ed.fadeIn) { wrap.style.opacity = 0; wrap.style.transition = `opacity ${ed.fadeIn}s ease`; requestAnimationFrame(() => requestAnimationFrame(() => { wrap.style.opacity = 1; })); }
+        if (ed && ed.fadeOut) setTimeout(() => { if (g === gen) { wrap.style.transition = `opacity ${ed.fadeOut}s ease`; wrap.style.opacity = 0; } }, Math.max(0, (item.duration || 10) - ed.fadeOut) * 1000);
+        layer.appendChild(wrap); overlays();
+        requestAnimationFrame(reveal);
+        imgEnd = Date.now() + (item.duration || s.defaultImageDuration || 10) * 1000;
+        timer = setTimeout(() => { if (g === gen) next(); }, (item.duration || s.defaultImageDuration || 10) * 1000);
+      };
+      img.onerror = () => fail('image illisible');
+      img.src = src;
+    }
+  }
+  function next() {
+    const l = list();
+    if (!l.length) return showFallback();
+    const idx = current ? l.findIndex(m => m.id === current.id) : -1;
+    const n = idx >= 0 ? (idx + 1) % l.length : (lastIndex + 1) % l.length;
+    lastIndex = n;
+    play(l[n]);
+  }
+  function onState(s) {
+    const first = !state;
+    state = normalize(s);
+    const sc = myScreen();
+    document.title = 'O Display — ' + (sc ? sc.name : 'Écran');
+    if (first || !current) return next();
+    const still = list().find(m => m.id === current.id) || myItems().find(i => i.uid === current.id && i.enabled);
+    if (!still) { status('Liste mise à jour'); return next(); }
+    current = resolveEntry(myItems().find(i => i.uid === current.id)) || current;
+    applyWatermark(current); status('Liste mise à jour');
+  }
+
+  // ---------- Aperçu en direct ----------
+  const canvas = document.createElement('canvas'); canvas.width = 480; canvas.height = 270;
+  const ctx = canvas.getContext('2d');
+  function drawCover(src, w, h, fit) {
+    const W = canvas.width, H = canvas.height;
+    const r = fit ? Math.min(W / w, H / h) : Math.max(W / w, H / h);
+    ctx.drawImage(src, (W - w * r) / 2, (H - h * r) / 2, w * r, h * r);
+  }
+  function snapshot() {
+    const W = canvas.width, H = canvas.height, s = settings();
+    ctx.filter = 'none'; ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, W, H);
+    const item = current;
+    if (item && curMedia && !curMedia.youtube) {
+      ctx.filter = [flatFilter(item.filter), editsFilter(item.edits, true, H / 1080)].filter(Boolean).join(' ') || 'none';
+      try {
+        if (curMedia.tagName === 'VIDEO' && curMedia.videoWidth) drawCover(curMedia, curMedia.videoWidth, curMedia.videoHeight, true);
+        else if (curMedia.tagName === 'IMG') drawCover(curMedia, curMedia.naturalWidth, curMedia.naturalHeight, false);
+      } catch {}
+      ctx.filter = 'none';
+      const w = s.watermark, wi = wmCache.img;
+      if (w.enabled && item.watermark !== false && wi && wi.complete && wi.naturalWidth) {
+        const ww = W * w.size / 100, wh = ww * wi.naturalHeight / wi.naturalWidth, m = Math.min(W, H) * (w.margin || 0) / 100;
+        const x = w.position === 'center' ? (W - ww) / 2 : w.position.endsWith('left') ? m : W - ww - m;
+        const y = w.position === 'center' ? (H - wh) / 2 : w.position.startsWith('top') ? m : H - wh - m;
+        ctx.globalAlpha = w.opacity; ctx.drawImage(wi, x, y, ww, wh); ctx.globalAlpha = 1;
+      }
+    } else if (!item) {
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '600 34px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(s.fallbackText || 'Bienvenue', W / 2, H / 2 + 14);
+    }
+    return item;
+  }
+  function liveInfo(item) {
+    let progress = null;
+    if (curMedia && curMedia.tagName === 'VIDEO' && curMedia.duration) progress = curMedia.currentTime / curMedia.duration;
+    let pos = null, dur = null;
+    if (curMedia && curMedia.tagName === 'VIDEO' && curMedia.duration) { pos = curMedia.currentTime; dur = curMedia.duration; }
+    else if (curMedia && curMedia.tagName === 'IMG' && current) { dur = current.duration; const left = paused ? imgRemain : Math.max(0, imgEnd - Date.now()); pos = Math.max(0, dur - left / 1000); progress = dur ? pos / dur : null; }
+    else if (curMedia && curMedia.youtube) { const yt = $('#' + active)._yt; try { pos = yt.getCurrentTime(); dur = yt.getDuration(); progress = dur ? pos / dur : null; } catch {} }
+    return { screen: screenId, at: Date.now(), paused, pos, dur, item: item ? { id: item.id, name: item.name, type: item.type, youtubeId: item.youtubeId || null } : null, progress };
+  }
+  let lastFileWrite = 0;
+  async function publishLive() {
+    if (document.hidden && !document.fullscreenElement) { /* fenêtre masquée : on continue quand même */ }
+    const item = snapshot();
+    const info = liveInfo(item);
+    const blob = (item && item.type === 'youtube') ? null : await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.7));
+    bus.postMessage({ type: 'live', info, blob });
+    if (Date.now() - lastFileWrite > 5000) {
+      lastFileWrite = Date.now();
+      try {
+        const d = await lib.getDirectoryHandle(LIVE_DIR, { create: true });
+        if (blob) { const w = await (await d.getFileHandle(screenId + '.jpg', { create: true })).createWritable(); await w.write(blob); await w.close(); }
+        const w2 = await (await d.getFileHandle(screenId + '.json', { create: true })).createWritable(); await w2.write(JSON.stringify(info)); await w2.close();
+      } catch {}
+    }
+  }
+
+  async function begin() {
+    $('#start').hidden = true;
+    state = null;
+    onState(await readConfig());
+    bus.addEventListener('message', e => {
+      const m = e.data || {};
+      if (m.type === 'state') { onState(m.state); Cache.run(); }
+      else if (m.type === 'cmd' && (!m.screen || m.screen === screenId)) {
+        if (m.action === 'next') next();
+        else if (m.action === 'pause') togglePause();
+        else if (m.action === 'reload') location.reload();
+        else if (m.action === 'play') { const e2 = myItems().find(x => x.uid === m.id); const r = e2 && resolveEntry(e2); if (r) play(r); }
+      }
+    });
+    setInterval(async () => { try { const f = await libFile(CONFIG); if (f.lastModified !== configStamp) { onState(await readConfig()); Cache.run(); } } catch {} }, 5000);
+    setInterval(publishLive, 1000);
+    Cache.run(); setInterval(() => Cache.run(), 60000);
+  }
+  function togglePause() {
+    if (!current || !curMedia) return;
+    const layer = $('#' + active), ph = layer.querySelector('.photo, .fit');
+    if (!paused) {
+      paused = true;
+      if (curMedia.tagName === 'VIDEO') curMedia.pause();
+      else if (curMedia.youtube) { try { layer._yt.pauseVideo(); } catch {} }
+      else { clearTimeout(timer); imgRemain = Math.max(0, imgEnd - Date.now()); if (ph) ph.style.animationPlayState = 'paused'; }
+      status('Pause');
+    } else {
+      paused = false;
+      if (curMedia.tagName === 'VIDEO') curMedia.play().catch(() => {});
+      else if (curMedia.youtube) { try { layer._yt.playVideo(); } catch {} }
+      else { const g = gen; imgEnd = Date.now() + imgRemain; timer = setTimeout(() => { if (g === gen) next(); }, imgRemain); if (ph) ph.style.animationPlayState = 'running'; }
+      status('Lecture');
+    }
+  }
+  function fullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); }
+
+  async function init(id) {
+    screenId = id;
+    document.body.classList.add('screen');
+    $('#screen').hidden = false;
+    let idle;
+    const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 2500); };
+    addEventListener('mousemove', wake); wake();
+    $('#fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : fullscreen();
+    $('#toAdmin').onclick = () => { window.open('./', 'odm-gestion'); };
+    document.addEventListener('dblclick', () => document.fullscreenElement ? document.exitFullscreen() : fullscreen());
+
+    lib = await kvGet('dir'); cache = await kvGet('cache');
+    if (!lib) {
+      $('#start').hidden = false;
+      $('#startMsg').textContent = "Aucun dossier de médiathèque n'est encore choisi sur cet ordinateur.";
+      $('#startBtn').textContent = 'Ouvrir la gestion';
+      $('#startBtn').onclick = () => { location.href = './'; };
+      return;
+    }
+    if (await permitted(lib, false)) {
+      begin();
+      document.addEventListener('click', fullscreen, { once: true });
+    } else {
+      $('#start').hidden = false;
+      $('#startBtn').onclick = async () => {
+        if (await permitted(lib, true)) { if (cache) await permitted(cache, true); fullscreen(); begin(); }
+        else $('#startMsg').textContent = "L'accès au dossier a été refusé. Réessaie et choisis « Autoriser ».";
+      };
+    }
+  }
+  return { init };
+})();
+

@@ -1,6 +1,6 @@
 // O Display Manager — fonctionne hors ligne une fois installé.
-const CACHE = 'odm-v3';
-const SHELL = ['./', './index.html', './app.js', './schedule.js', './manifest.webmanifest',
+const CACHE = 'odm-v4';
+const SHELL = ['./', './index.html', './core.js', './screen.js', './admin.js', './connect.js', './palettes.js', './boot.js', './schedule.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/favicon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
