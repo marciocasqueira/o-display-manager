@@ -84,8 +84,11 @@ const Admin = (() => {
     }
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state && !$('#app').hidden) { brandKey = null; renderBrand(); } });
+  function renderThemeSw() { const dark = document.documentElement.dataset.theme === 'dark'; document.querySelectorAll('#themeSw [data-sw]').forEach(b => { const on = (b.dataset.sw === 'dark') === dark; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+  $('#themeSw').addEventListener('click', e => { const b = e.target.closest('[data-sw]'); if (!b) return; lsSet('odm-theme', b.dataset.sw); Appearance.apply(); brandKey = null; render(); });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderThemeSw());
   function renderSide() {
-    renderBrand();
+    renderBrand(); renderThemeSw();
     $('#sideScreens').innerHTML = state.screens.map(s => `<button class="nav ${view.type === 'screen' && view.id === s.id ? 'on' : ''}" data-view="screen" data-id="${esc(s.id)}">${ICON.tv}${esc(s.name)}${liveOf(s.id) ? '<span class="ldot" title="En diffusion"></span>' : ''}</button>`).join('');
     $('#sidePlaylists').innerHTML = state.playlists.map(p => `<button class="nav ${view.type === 'playlist' && view.id === p.id ? 'on' : ''}" data-view="playlist" data-id="${esc(p.id)}" style="padding-left:20px">${ICON.list}${esc(p.name)}<span class="count">${p.items.length || ''}</span></button>`).join('');
     document.querySelectorAll('.side .nav[data-view]').forEach(b => {
