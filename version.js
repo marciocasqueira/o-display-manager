@@ -31,6 +31,7 @@ const EVENTS = [
   ['R', 'Programmation des médias plus visible dans les playlists'],
   ['F', 'Planning des médias dans la playlist (jours, heures, dates, activation)'], ['F', 'Fréquence : 1 tour sur N'], ['F', 'Simulateur jour/heure'], ['F', 'Réglage groupé de plusieurs médias'],
   ['R', 'Menu latéral redessiné : sobre, sans aplats de couleur'],
+  ['S', 'Écran d’attente'], ['S', 'Réglages de diffusion'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
