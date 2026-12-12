@@ -271,7 +271,9 @@ const Cache = {
   status: { files: 0, bytes: 0, copying: '', pct: 0, error: '' },
   needed() {
     const s = new Set();
-    state.screens.forEach(sc => { const p = playlistOf(sc); if (p) p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }); });
+    let scope = 'screens'; try { scope = localStorage.getItem('odm-cache-scope') || 'screens'; } catch {}
+    const pls = scope === 'all' ? state.playlists : state.screens.map(playlistOf).filter(Boolean);
+    pls.forEach(p => p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }));
     const w = state.settings.watermark.file; if (w) s.add(w);
     const fi = state.settings.fallback.image; if (fi) s.add(fi);
     return s;

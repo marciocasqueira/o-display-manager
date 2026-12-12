@@ -47,6 +47,21 @@ Dans **Réglages**, choisis un dossier sur le disque du PC de la boutique. Les f
 
 Un lien YouTube s'ajoute dans la **Médiathèque**. Il est lu en streaming (Internet requis), dans la meilleure qualité disponible, avec ton filigrane par-dessus. Les vidéos YouTube ne sont pas téléchargées. Pour tes propres vidéos, télécharge-les depuis YouTube Studio et importe-les comme des fichiers.
 
+## Organisation du menu
+
+Le menu de gauche est en accordéon : ouvrir une catégorie referme les autres.
+
+| Catégorie | Sous-onglets |
+|---|---|
+| Diffusion | En direct |
+| Écrans | Un écran par écran physique, Ajouter un écran |
+| Bibliothèque | Mes médias (bascules Tout / Vidéos / Photos / YouTube), Effets |
+| Playlists | Mes playlists (création, gestion, copie locale) |
+| Habillage | Filigrane |
+| Paramètres | Emplacement des médias, Affichage, Connexion Microsoft, Connexions IA, Sauvegarde des données |
+
+Le bouton Clair / Sombre, tout en bas, impose le thème même si Windows est réglé sur l'autre mode.
+
 ## Nouveautés
 
 - **Mes playlists** : les playlists sont indépendantes des écrans. Chaque écran diffuse la playlist de ton choix, et une même playlist peut passer sur plusieurs écrans.

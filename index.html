@@ -59,7 +59,7 @@
   .nav .ldot { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
   .nav.muted { color: var(--faint); }
   .nav.muted svg { stroke: var(--faint); }
-  .side .foot { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .side .foot { margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; gap: 10px; }
   .themesw { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
   .themesw button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border: 0; border-radius: 10px; background: transparent; font-size: 14px; font-weight: 600; color: var(--sub); cursor: pointer; }
   .themesw button.on { background: var(--fill); color: var(--ink); }
@@ -201,6 +201,51 @@
   .strip .card.sel .art { outline: 3px solid var(--blue); outline-offset: 2px; }
   @media (max-width: 1100px) { .fx { grid-template-columns: 1fr; } .fx .tools { position: static; max-height: none; } }
 
+
+  /* ---------- Menu en accordéon ---------- */
+  .menu { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .cat { border-radius: 12px; transition: background .2s; }
+  .cat.open { background: color-mix(in srgb, var(--cc) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 14%, transparent); }
+  .cathead { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink); text-align: left; min-height: 42px; }
+  .cathead:hover { background: color-mix(in srgb, var(--sel) 55%, transparent); }
+  .cicon { width: 26px; height: 26px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 82%, #fff), var(--cc)); box-shadow: 0 2px 6px color-mix(in srgb, var(--cc) 35%, transparent), inset 0 1px 0 rgba(255,255,255,.3); }
+  .clabel { flex: 1; min-width: 0; }
+  .ccount { font-size: 12px; color: var(--faint); font-weight: 500; }
+  .ccount.live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); font-size: 0; }
+  .chev { color: var(--faint); transition: transform .2s; flex: none; }
+  .cat.open .chev { transform: rotate(90deg); }
+  .catbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s ease; }
+  .catbody > .catwrap { min-height: 0; overflow: hidden; }
+  .cat.open .catbody { grid-template-rows: 1fr; }
+  .cat .catbody .nav, .cat .catbody > div > .nav { padding-left: 46px; min-height: 34px; font-size: 13.5px; position: relative; }
+  .cat .catbody .nav svg { position: absolute; left: 18px; stroke: var(--cc); }
+  .cat .catbody .nav.on { background: color-mix(in srgb, var(--cc) 15%, transparent); color: var(--ink); }
+  .cat.open .catwrap { padding-bottom: 6px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--cc, var(--blue)); margin-bottom: 4px; }
+  .eyebrow i { width: 8px; height: 8px; border-radius: 3px; background: var(--cc, var(--blue)); }
+
+  /* ---------- Un peu de chaleur : relief, ombres, couleur ---------- */
+  .side { background: linear-gradient(180deg, var(--side), color-mix(in srgb, var(--side) 92%, var(--blue))); }
+  .content { background: radial-gradient(1200px 500px at 85% -10%, color-mix(in srgb, var(--blue) 7%, transparent), transparent 70%), var(--bg); }
+  .group { background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05); }
+  :root[data-theme=dark] .group { background: var(--fill); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  .card .art { box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 16px rgba(0,0,0,.08); transition: transform .18s, box-shadow .18s; }
+  .card:hover .art { transform: translateY(-3px); box-shadow: 0 4px 10px rgba(0,0,0,.1), 0 14px 30px rgba(0,0,0,.14); }
+  .card.add .art { box-shadow: none; }
+  .hero { box-shadow: 0 10px 30px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.08); }
+  .btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 88%, #fff), var(--blue)); box-shadow: 0 4px 12px color-mix(in srgb, var(--blue) 32%, transparent), inset 0 1px 0 rgba(255,255,255,.2); }
+  .btn:not(.primary):not(.danger) { box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .seg { box-shadow: inset 0 1px 2px rgba(0,0,0,.06); }
+  .seg button.on { box-shadow: 0 1px 3px rgba(0,0,0,.15), 0 4px 10px rgba(0,0,0,.06); }
+  .seg.big { align-self: flex-start; padding: 3px; border-radius: 11px; }
+  .seg.big button { padding: 8px 18px; font-size: 14px; border-radius: 9px; }
+  .drop { background: color-mix(in srgb, var(--blue) 4%, transparent); }
+  .ytbox2 { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05); }
+  .ytbox2 input { flex: 1; height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 14px; }
+  .themesw { box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 16px rgba(0,0,0,.06); }
+  dialog { box-shadow: 0 30px 80px rgba(0,0,0,.35), 0 0 0 1px var(--line); }
+
   /* ---------- Feuilles (dialogues) ---------- */
   dialog { border: 0; border-radius: 18px; padding: 0; width: min(620px, 94vw); max-height: 90vh; background: var(--sheet); color: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.3); }
   dialog::backdrop { background: rgba(0,0,0,.35); backdrop-filter: blur(4px); }
@@ -308,27 +353,36 @@
   <div class="shell" id="app" hidden>
     <aside class="side">
       <div class="brand" id="brand"><span class="glyph"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z"></path></svg></span>O Display</div>
-      <div class="sec">Diffusion</div>
-      <button class="nav" data-view="live"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.5"></circle><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"></path></svg>En direct<span class="count" id="liveCount"></span></button>
-      <div class="sec">Écrans</div>
-      <div id="sideScreens"></div>
-      <button class="nav muted" id="addScreen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Ajouter un écran</button>
-      <div class="sec">Mes playlists</div>
-      <button class="nav" data-view="playlists"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"></path><path d="M17 14v6l4-3z"></path></svg>Mes playlists<span class="count" data-count="playlists"></span></button>
-      <button class="nav" id="newPlaylist"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nouvelle playlist</button>
-      <div id="sidePlaylists"></div>
-      <div class="sec">Bibliothèque</div>
-      <button class="nav" data-view="library" data-filter="all"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg>Tout<span class="count" data-count="all"></span></button>
-      <button class="nav" data-view="library" data-filter="video"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="M16 10l5-3v10l-5-3"></path></svg>Vidéos<span class="count" data-count="video"></span></button>
-      <button class="nav" data-view="library" data-filter="image"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="8.5" cy="10" r="1.5"></circle><path d="M21 16l-5-5-8 8"></path></svg>Photos<span class="count" data-count="image"></span></button>
-      <button class="nav" data-view="library" data-filter="youtube"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>Liens YouTube<span class="count" data-count="youtube"></span></button>
-      <button class="nav" data-view="effects"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="7" r="2.5"></circle><circle cx="6" cy="17" r="2.5"></circle><path d="M8 8.5L20 17M8 15.5L20 7"></path></svg>Effets</button>
-      <div class="sec">Habillage</div>
-      <button class="nav" data-view="watermark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-9.8z"></path></svg>Filigrane</button>
+      <nav class="menu" id="menu">
+      <section class="cat" data-cat="diffusion" style="--cc:#FF3B30">
+        <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg></span><span class="clabel">Diffusion</span><span class="ccount" data-ccount="diffusion"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="catbody"><div class="catwrap"><button class="nav" data-view="live"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg>En direct</button></div></div>
+      </section>
+      <section class="cat" data-cat="ecrans" style="--cc:#0A84FF">
+        <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7"/></svg></span><span class="clabel">Écrans</span><span class="ccount" data-ccount="ecrans"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="catbody"><div class="catwrap"><div id="sideScreens"></div><button class="nav muted" id="addScreen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ajouter un écran</button></div></div>
+      </section>
+      <section class="cat" data-cat="bibliotheque" style="--cc:#FF9500">
+        <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span><span class="clabel">Bibliothèque</span><span class="ccount" data-ccount="bibliotheque"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="catbody"><div class="catwrap"><button class="nav" data-view="library"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>Mes médias</button><button class="nav" data-view="effects"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 17M8 15.5L20 7"/></svg>Effets</button></div></div>
+      </section>
+      <section class="cat" data-cat="playlists" style="--cc:#AF52DE">
+        <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M17 14v6l4-3z"/></svg></span><span class="clabel">Playlists</span><span class="ccount" data-ccount="playlists"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="catbody"><div class="catwrap"><button class="nav" data-view="playlists"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M17 14v6l4-3z"/></svg>Mes playlists</button></div></div>
+      </section>
+      <section class="cat" data-cat="habillage" style="--cc:#FF2D55">
+        <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-9.8z"/></svg></span><span class="clabel">Habillage</span><span class="ccount" data-ccount="habillage"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="catbody"><div class="catwrap"><button class="nav" data-view="watermark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.5-6.2 5.5-9.8z"/></svg>Filigrane</button></div></div>
+      </section>
+      <section class="cat" data-cat="parametres" style="--cc:#8E8E93">
+        <button class="cathead" aria-expanded="false"><span class="cicon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></span><span class="clabel">Paramètres</span><span class="ccount" data-ccount="parametres"></span><svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5L7.5 6 4 9.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <div class="catbody"><div class="catwrap"><button class="nav" data-view="settings" data-tab="media"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Emplacement des médias</button><button class="nav" data-view="settings" data-tab="display"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/></svg>Affichage</button><button class="nav" data-view="settings" data-tab="ms"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>Connexion Microsoft</button><button class="nav" data-view="settings" data-tab="ai"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Connexions IA</button><button class="nav" data-view="settings" data-tab="backup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.2 4.2 0 0 1-.5 8.5z"/><path d="M12 11v6M9.5 13.5L12 11l2.5 2.5"/></svg>Sauvegarde des données</button></div></div>
+      </section>
+      </nav>
       <div class="foot"><div class="themesw" id="themeSw" role="group" aria-label="Thème">
         <button data-sw="light"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E0A100" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="#E0A100"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg>Clair</button>
         <button data-sw="dark"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="#E0A100"></path></svg>Sombre</button>
-      </div><button class="nav" data-view="settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"></path></svg>Réglages</button></div>
+      </div></div>
     </aside>
 
     <main class="content">
@@ -359,13 +413,14 @@
       <section class="view" id="v-playlists" hidden>
         <div class="head"><div><h1>Mes playlists</h1><div class="subt" id="plsSub"></div></div><div class="row"><button class="btn primary" id="plsNew">Nouvelle playlist</button></div></div>
         <div class="cards" id="plsGrid"></div>
+        <div id="plsCache"></div>
       </section>
 
       <!-- Une playlist -->
       <section class="view" id="v-playlist" hidden>
         <div class="head">
           <div><h1 id="plTitle"></h1><div class="subt" id="plSub"></div></div>
-          <div class="row"><button class="btn" id="plOptions">Options</button><button class="btn primary" id="plAdd">Ajouter des médias</button></div>
+          <div class="row"><button class="btn" id="plBack">‹ Mes playlists</button><button class="btn" id="plOptions">Options</button><button class="btn primary" id="plAdd">Ajouter des médias</button></div>
         </div>
         <div class="chips" id="plScreens"></div>
         <div class="cards" id="items"></div>
@@ -377,17 +432,21 @@
       <!-- Bibliothèque -->
       <section class="view" id="v-library" hidden>
         <div class="head">
-          <div><h1>Bibliothèque</h1><div class="subt" id="libSub"></div></div>
+          <div><h1>Mes médias</h1><div class="subt" id="libSub"></div></div>
           <div class="row">
-            <div class="seg" id="libSeg"><button data-f="all">Tout</button><button data-f="video">Vidéos</button><button data-f="image">Photos</button><button data-f="youtube">YouTube</button></div>
-            <label class="btn primary">Importer<input type="file" id="file" multiple accept="video/*,image/*" hidden></label>
+            <label class="btn primary" id="importBtn">Importer<input type="file" id="file" multiple accept="video/*,image/*" hidden></label>
           </div>
         </div>
         <div class="drop" id="drop">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path></svg>
-          <span>Glisse ici tes vidéos et photos, même en 4K.</span>
-          <form class="yt" id="ytForm"><input id="ytUrl" placeholder="ou colle un lien YouTube…" aria-label="Lien YouTube"><button class="btn" type="submit">Ajouter</button></form>
+          <span>Glisse ici tes vidéos et photos, même en 4K. Elles sont copiées dans la bibliothèque, tes originaux ne bougent pas.</span>
         </div>
+        <form class="ytbox2" id="ytForm" hidden>
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#FF0000"></rect><path d="M10 9l5 3-5 3z" fill="#fff"></path></svg>
+          <input id="ytUrl" placeholder="Colle ici le lien d’une vidéo YouTube (youtube.com/watch?v=… ou youtu.be/…)" aria-label="Lien YouTube">
+          <button class="btn primary" type="submit">Ajouter</button>
+        </form>
+        <div class="seg big" id="libSeg"><button data-f="all">Tout</button><button data-f="video">Vidéos</button><button data-f="image">Photos</button><button data-f="youtube">YouTube</button></div>
         <div id="uploads" style="display:flex;flex-direction:column;gap:8px"></div>
         <div class="cards lib" id="library"></div>
         <p class="subt" id="folderLine" style="margin:0"></p>
@@ -411,10 +470,7 @@
 
       <!-- Réglages -->
       <section class="view" id="v-settings" hidden>
-        <div class="head"><div><h1>Réglages</h1></div></div>
-        <div class="tabs" id="setTabs" role="tablist">
-          <button data-tab="media">Emplacement des médias</button><button data-tab="display">Affichage</button><button data-tab="ms">Connexion Microsoft</button><button data-tab="ai">Connexions IA</button><button data-tab="backup">Sauvegarde des données</button>
-        </div>
+        <div class="head"><div><h1 id="setTitle">Paramètres</h1></div></div>
         <div id="setBody" style="display:flex;flex-direction:column;gap:10px;max-width:900px"></div>
       </section>
     </main>

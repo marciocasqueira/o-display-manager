@@ -23,6 +23,10 @@ const EVENTS = [
   ['S', 'Connexions IA'], ['F', 'Clés IA (Anthropic, OpenAI)'], ['S', 'Sauvegarde des données'], ['F', 'Sauvegarde et restauration OneDrive'],
   ['R', 'Contraste des boutons et boutons désactivés'], ['F', 'Logos personnalisés'], ['F', 'Logos fournis'], ['F', 'Publication de l’icône sur GitHub'],
   ['F', 'Numéro de version et historique'], ['R', 'Numérotation : remise à zéro des chiffres suivants'], ['R', 'Lien « Obtenir une clé » Anthropic mis à jour'], ['F', 'Bascule clair / sombre en bas du menu'], ['F', 'Écran d’attente personnalisable (image, fond, cadrage, texte)'], ['R', 'Connexions IA : état de la clé mis à jour après le test'], ['F', 'Fichiers jamais effacés : « Retirer » et réaffichage'], ['R', 'OpenAI : modèle d’images à jour (gpt-image-2)'],
+  ['R', 'Bascule clair / sombre : le thème choisi s’impose au navigateur'], ['F', 'Menu en accordéon (une seule catégorie ouverte)'],
+  ['R', 'Réglages renommé Paramètres, sous-onglets dans le menu'], ['R', 'Playlists sous la Bibliothèque, gérées dans « Mes playlists »'],
+  ['R', 'Bibliothèque : « Mes médias » avec bascules Tout / Vidéos / Photos / YouTube'], ['F', 'Copie locale réglable depuis Mes playlists'],
+  ['R', 'Esthétique plus chaleureuse : couleurs, relief, ombres'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

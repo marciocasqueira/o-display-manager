@@ -53,17 +53,33 @@ const Admin = (() => {
   const versionTag = l => l.edits ? ' · retouché' : '';
 
   // ---------- Navigation ----------
+  const CAT_OF = { live: 'diffusion', screen: 'ecrans', library: 'bibliotheque', effects: 'bibliotheque', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage', settings: 'parametres' };
+  const CAT_NAME = { diffusion: 'Diffusion', ecrans: 'Écrans', bibliotheque: 'Bibliothèque', playlists: 'Playlists', habillage: 'Habillage', parametres: 'Paramètres' };
+  const TAB_NAME = { media: 'Emplacement des médias', display: 'Affichage', ms: 'Connexion Microsoft', ai: 'Connexions IA', backup: 'Sauvegarde des données' };
+  // Accordéon : ouvrir une catégorie referme les autres
+  function openCat(id) { document.querySelectorAll('#menu .cat').forEach(c => { const on = c.dataset.cat === id; c.classList.toggle('open', on); c.querySelector('.cathead').setAttribute('aria-expanded', on); }); }
   function go(v) {
     if (view.type === 'effects' && v.type && v.type !== 'effects') FX.leave();
     view = { ...view, ...v };
     document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'v-' + view.type; });
+    openCat(CAT_OF[view.type]);
     render();
     window.scrollTo(0, 0);
   }
   document.querySelector('.side').addEventListener('click', e => {
+    const h = e.target.closest('.cathead');
+    if (h) { const c = h.closest('.cat'); if (c.classList.contains('open')) { c.classList.remove('open'); h.setAttribute('aria-expanded', false); } else openCat(c.dataset.cat); return; }
     const b = e.target.closest('[data-view]'); if (!b) return;
-    go({ type: b.dataset.view, id: b.dataset.id || null, filter: b.dataset.filter || view.filter });
+    go({ type: b.dataset.view, id: b.dataset.id || null, ...(b.dataset.tab ? { tab: b.dataset.tab } : {}) });
   });
+  // Petit intitulé coloré au-dessus du titre de chaque page
+  function setEyebrow() {
+    const sec = document.getElementById('v-' + view.type); if (!sec) return;
+    const head = sec.querySelector('.head > div'); if (!head) return;
+    const cid = CAT_OF[view.type], color = document.querySelector(`#menu .cat[data-cat="${cid}"]`).style.getPropertyValue('--cc');
+    let eb = head.querySelector('.eyebrow'); if (!eb) { eb = document.createElement('div'); eb.className = 'eyebrow'; head.prepend(eb); }
+    eb.style.setProperty('--cc', color); eb.innerHTML = '<i></i>' + CAT_NAME[cid];
+  }
   let brandKey = null, favKey = null;
   async function renderBrand() {
     const b = state.settings.branding, dark = document.documentElement.dataset.theme === 'dark';
@@ -90,15 +106,14 @@ const Admin = (() => {
   function renderSide() {
     renderBrand(); renderThemeSw();
     $('#sideScreens').innerHTML = state.screens.map(s => `<button class="nav ${view.type === 'screen' && view.id === s.id ? 'on' : ''}" data-view="screen" data-id="${esc(s.id)}">${ICON.tv}${esc(s.name)}${liveOf(s.id) ? '<span class="ldot" title="En diffusion"></span>' : ''}</button>`).join('');
-    $('#sidePlaylists').innerHTML = state.playlists.map(p => `<button class="nav ${view.type === 'playlist' && view.id === p.id ? 'on' : ''}" data-view="playlist" data-id="${esc(p.id)}" style="padding-left:20px">${ICON.list}${esc(p.name)}<span class="count">${p.items.length || ''}</span></button>`).join('');
     document.querySelectorAll('.side .nav[data-view]').forEach(b => {
-      if (b.dataset.view === 'screen' || b.dataset.view === 'playlist') return;
-      b.classList.toggle('on', b.dataset.view === view.type && (b.dataset.view !== 'library' || b.dataset.filter === view.filter));
+      if (b.dataset.view === 'screen') return;
+      const v = b.dataset.view;
+      b.classList.toggle('on', (v === view.type || (v === 'playlists' && view.type === 'playlist')) && (v !== 'settings' || b.dataset.tab === view.tab));
     });
-    const c = { all: state.library.length, video: 0, image: 0, youtube: 0, playlists: state.playlists.length };
-    state.library.forEach(l => { c[l.type] = (c[l.type] || 0) + 1; });
-    document.querySelectorAll('[data-count]').forEach(el => { el.textContent = c[el.dataset.count] || ''; });
-    $('#liveCount').textContent = state.screens.filter(s => liveOf(s.id)).length || '';
+    const nLive = state.screens.filter(s => liveOf(s.id)).length;
+    const cc = { diffusion: nLive || '', ecrans: state.screens.length, bibliotheque: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
+    document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; el.textContent = cc[k]; el.classList.toggle('live', k === 'diffusion' && nLive > 0); el.title = k === 'diffusion' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
   }
   $('#addScreen').onclick = () => {
     const n = state.screens.length + 1;
@@ -114,7 +129,7 @@ const Admin = (() => {
     view = { ...view, type: 'playlist', id: p.id };
     save('Playlist créée').then(() => { go({}); $('#plOptions').click(); });
   }
-  $('#newPlaylist').onclick = newPlaylist; $('#plsNew').onclick = newPlaylist;
+  $('#plsNew').onclick = newPlaylist;
 
   // ---------- Héros (ce qui passe en ce moment) ----------
   function heroHtml(sc, small) {
@@ -207,7 +222,21 @@ const Admin = (() => {
       return `<button class="card" data-open-pl="${esc(p.id)}"><div class="art mosaic">${tiles}</div><span class="t">${esc(p.name)}</span><span class="s">${p.items.length} élément${p.items.length > 1 ? 's' : ''}${on.length ? ' · sur ' + esc(on.join(', ')) : ''}</span></button>`;
     }).join('') + `<button class="card add" id="plsAddCard"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Nouvelle playlist</span><span class="s">Vide, à remplir</span></button>`;
     fillAll($('#plsGrid'));
+    const scope = lsGet('odm-cache-scope') || 'screens';
+    $('#plsCache').innerHTML = `<h2 style="font-size:17px;margin:10px 0 10px">Copie locale des médias</h2>
+      <div class="note" style="margin-bottom:10px">Quand la copie locale est activée, les vidéos et photos des playlists sont <b>copiées</b> de la bibliothèque vers un dossier de ce PC, puis effacées de ce dossier quand elles ne font plus partie des playlists concernées. Les écrans lisent la copie : la lecture est plus fluide, même si la bibliothèque est sur le NAS. La bibliothèque et tes originaux ne sont jamais modifiés. Réglage propre à chaque ordinateur.</div>
+      <div class="group">
+        <div class="line"><div class="lbl">Copie locale<small id="cacheStatus"></small></div>${cache ? '<button class="btn" id="cacheOff">Désactiver</button>' : ''}<button class="btn ${cache ? '' : 'primary'}" id="cachePick">${cache ? 'Changer de dossier…' : 'Activer : choisir un dossier…'}</button></div>
+        <div class="line"><div class="lbl">Playlists copiées<small>Les playlists diffusées suffisent en général</small></div><select id="cacheScope" aria-label="Playlists copiées"><option value="screens" ${scope === 'screens' ? 'selected' : ''}>Seulement celles diffusées sur un écran</option><option value="all" ${scope === 'all' ? 'selected' : ''}>Toutes les playlists</option></select></div>
+      </div>`;
+    showCache(Cache.status);
   }
+  $('#plsCache').addEventListener('change', e => { if (e.target.id === 'cacheScope') { lsSet('odm-cache-scope', e.target.value === 'all' ? 'all' : null); toast('Réglage enregistré pour cet ordinateur'); Cache.run(); } });
+  $('#plsCache').addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'cachePick') { try { const h = await window.showDirectoryPicker({ id: 'odm-cache', mode: 'readwrite', startIn: 'videos' }); if (lib && await h.isSameEntry(lib)) return toast('Choisis un dossier différent de la bibliothèque'); cache = h; await kvSet('cache', h); renderPlaylists(); toast('Copie locale activée'); Cache.run(); } catch (err) { if (err.name !== 'AbortError') toast('Impossible d’utiliser ce dossier'); } }
+    if (t.id === 'cacheOff') { cache = null; await kvSet('cache', undefined); renderPlaylists(); toast('Copie locale désactivée · le dossier n’est pas effacé'); }
+  });
   $('#plsGrid').addEventListener('click', e => { if (e.target.closest('#plsAddCard')) return newPlaylist(); const c = e.target.closest('[data-open-pl]'); if (c) go({ type: 'playlist', id: c.dataset.openPl }); });
 
   // ---------- Une playlist ----------
@@ -236,6 +265,7 @@ const Admin = (() => {
     else { sc.playlistId = p.id; save('« ' + p.name + ' » diffusée sur ' + sc.name); }
   });
   $('#plAdd').onclick = () => openPicker();
+  $('#plBack').onclick = () => go({ type: 'playlists' });
   $('#items').addEventListener('click', e => {
     if (e.target.closest('#addItem')) return openPicker();
     const c = e.target.closest('.card[data-uid]'); if (!c) return;
@@ -403,6 +433,7 @@ const Admin = (() => {
   function renderLibrary() {
     const f = view.filter || 'all';
     document.querySelectorAll('#libSeg button').forEach(b => b.classList.toggle('on', b.dataset.f === f));
+    $('#drop').hidden = f === 'youtube'; $('#ytForm').hidden = f !== 'youtube'; $('#importBtn').hidden = f === 'youtube';
     const list = state.library.filter(l => f === 'all' || l.type === f);
     const c = { video: 0, image: 0, youtube: 0 }; state.library.forEach(l => { c[l.type]++; });
     $('#libSub').textContent = `${state.library.length} élément${state.library.length > 1 ? 's' : ''} · ${c.video} vidéo${c.video > 1 ? 's' : ''}, ${c.image} photo${c.image > 1 ? 's' : ''}, ${c.youtube} lien${c.youtube > 1 ? 's' : ''} YouTube`;
@@ -752,7 +783,7 @@ const Admin = (() => {
     const h2 = t => `<h2 style="font-size:17px;margin-top:14px">${t}</h2>`;
     let msAccounts = [];
     function render() {
-      document.querySelectorAll('#setTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === view.tab));
+      $('#setTitle').textContent = TAB_NAME[view.tab] || 'Paramètres';
       ({ media, display, ms, ai, backup })[view.tab]();
     }
     // --- Emplacement des médias
@@ -762,9 +793,8 @@ const Admin = (() => {
         ${line('Actualiser', 'Après avoir copié des fichiers directement dans le dossier', '<button class="btn" id="rescan">Actualiser</button>')}
       </div>
       ${h2('Copie locale sur ce PC')}<div class="group">
-        ${line('Dossier local', '<span id="cacheStatus"></span>', `${cache ? '<button class="btn" id="cacheOff">Désactiver</button>' : ''}<button class="btn" id="cachePick">${cache ? 'Changer…' : 'Choisir un dossier…'}</button>`)}
+        ${line('Copie locale des médias des playlists', '<span id="cacheStatus"></span>', '<button class="btn" id="goCache">Régler dans Playlists ›</button>')}
       </div>
-      <div class="note">Les fichiers des playlists diffusées sur les écrans sont copiés dans ce dossier, puis effacés quand ils n’en font plus partie. Les écrans lisent la copie locale : la lecture est plus fluide, même si la bibliothèque est sur le NAS.</div>
       ${h2('Fichiers retirés de la bibliothèque')}
       <div class="note">L’application n’efface <b>jamais</b> tes fichiers : « Retirer » les masque seulement. Ils restent dans le dossier de la bibliothèque, et tu peux les réafficher ici.</div>
       <div class="group">${(state.hiddenFiles || []).length ? state.hiddenFiles.map(f => line(esc(f), '', `<button class="btn" data-unhide="${esc(f)}">Réafficher</button>`)).join('') : line('Aucun fichier retiré', '', '')}</div>`;
@@ -892,7 +922,6 @@ const Admin = (() => {
       Backup.setConf(c);
     }
     // Événements
-    $('#setTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { view.tab = b.dataset.tab; render(); } });
     body().addEventListener('change', async e => {
       const t = e.target;
       if (t.dataset.logo) {
@@ -931,6 +960,7 @@ const Admin = (() => {
       if (t.id === 'pubIcons') { GH.setConf({ repo: $('#ghRepo').value.trim(), token: $('#ghToken').value.trim() }); return genIcons(true); }
       const pal = t.dataset.pal; if (pal) { const [w, id] = pal.split(':'); lsSet(w === 'light' ? 'odm-pal-light' : 'odm-pal-dark', id); if ((lsGet('odm-theme') || 'auto') !== (w === 'light' ? 'light' : 'dark')) { const dark = w === 'dark'; if (Appearance.apply().dark !== dark) toast('Palette enregistrée · elle s’appliquera en thème ' + (dark ? 'sombre' : 'clair')); } Appearance.apply(); brandKey = null; return Admin_render(); }
       switch (t.id) {
+        case 'goCache': return go({ type: 'playlists' });
         case 'changeFolder': return pick();
         case 'rescan': sizeCache.clear(); state = await readConfig(); await syncLibrary(); Admin_render(); return toast('Bibliothèque actualisée');
         case 'cachePick': try { const h = await window.showDirectoryPicker({ id: 'odm-cache', mode: 'readwrite', startIn: 'videos' }); if (lib && await h.isSameEntry(lib)) return toast('Choisis un dossier différent de la bibliothèque'); cache = h; await kvSet('cache', h); render(); toast('Copie locale activée'); Cache.run(); } catch (err) { if (err.name !== 'AbortError') toast('Impossible d’utiliser ce dossier'); } return;
@@ -1008,7 +1038,7 @@ const Admin = (() => {
   const Admin_render = () => render();
   function showCache(st) {
     const el = $('#cacheStatus'); if (!el) return;
-    el.textContent = !cache ? 'Non activée' : st.copying ? `« ${cache.name} » · copie en cours : ${st.copying} (${st.pct} %)` : st.error ? `« ${cache.name} » · ${st.error}` : `« ${cache.name} » · ${st.files} fichier${st.files > 1 ? 's' : ''} · ${fmtSize(st.bytes || 0)}`;
+    el.textContent = !cache ? 'Non activée · les écrans lisent directement la bibliothèque' : st.copying ? `« ${cache.name} » · copie en cours : ${st.copying} (${st.pct} %)` : st.error ? `« ${cache.name} » · ${st.error}` : `« ${cache.name} » · ${st.files} fichier${st.files > 1 ? 's' : ''} · ${fmtSize(st.bytes || 0)}`;
   }
   window.onCacheStatus = st => showCache(st);
   let deferred = null;
@@ -1019,6 +1049,7 @@ const Admin = (() => {
     if (!state || $('#app').hidden) return;
     renderSide();
     ({ live: renderLive, screen: renderScreen, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
+    setEyebrow();
   }
   function refreshLive() {
     if (!state || $('#app').hidden) return;

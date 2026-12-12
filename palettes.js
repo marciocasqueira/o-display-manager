@@ -48,7 +48,12 @@ const Appearance = (() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
     Object.entries(pal.vars).forEach(([k, v]) => root.style.setProperty(k, v));
-    root.style.colorScheme = dark ? 'dark' : 'light';
+    // Thème forcé : on l'annonce au navigateur pour qu'il ne l'assombrisse/éclaircisse pas lui-même (mode sombre automatique d'Edge/Chrome)
+    const forced = mode !== 'auto';
+    root.style.colorScheme = forced ? (dark ? 'only dark' : 'only light') : (dark ? 'dark' : 'light');
+    let meta = document.querySelector('meta[name=color-scheme]');
+    if (!meta) { meta = document.createElement('meta'); meta.name = 'color-scheme'; document.head.appendChild(meta); }
+    meta.content = forced ? (dark ? 'only dark' : 'only light') : 'light dark';
     document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', pal.vars['--side']));
     return { mode, dark, pal };
   }
