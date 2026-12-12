@@ -47,6 +47,13 @@ Dans **Réglages**, choisis un dossier sur le disque du PC de la boutique. Les f
 
 Un lien YouTube s'ajoute dans la **Médiathèque**. Il est lu en streaming (Internet requis), dans la meilleure qualité disponible, avec ton filigrane par-dessus. Les vidéos YouTube ne sont pas téléchargées. Pour tes propres vidéos, télécharge-les depuis YouTube Studio et importe-les comme des fichiers.
 
+## Interface
+
+- **En direct** : tous les écrans en grand, avec pause et suivant à distance.
+- **Écrans** : chaque écran a sa page. Ce qui passe en ce moment est en haut, la liste de diffusion en vignettes en dessous. On glisse une vignette pour changer l'ordre ; on clique dessus pour la programmation et les effets.
+- **Bibliothèque** : toutes les vidéos, photos et liens YouTube, avec un filtre par type. Un clic sur une vignette permet de choisir sur quels écrans elle passe.
+- **Apparence** : automatique, clair ou sombre, dans Réglages.
+
 ## Fonctions
 
 - Liste modifiable sans couper l'écran : l'élément en cours se termine, puis le lecteur prend la nouvelle liste.
