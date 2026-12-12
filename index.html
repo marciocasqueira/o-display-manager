@@ -102,7 +102,28 @@
   .vignette::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
   .glow::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255,255,255,.12), transparent 70%); mix-blend-mode: screen; }
   @keyframes od-move { from { transform: var(--from); } to { transform: var(--to); } }
+  h3.sub { margin: 18px 0 10px; font-size: 16px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 9px 16px; font-weight: 600; cursor: pointer; min-height: 40px; }
+  .chip.on { background: var(--black); color: var(--gold2); border-color: var(--black); }
+  .chip.add { border-style: dashed; color: var(--deep); }
+  .livegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .livecard { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+  .livecard .shot { aspect-ratio: 16/9; background: #050505; position: relative; }
+  .livecard .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .livecard .shot .off { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8d7a58; font-size: 14px; text-align: center; padding: 10px; }
+  .livecard .info { padding: 10px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .livecard .info b { flex: 1; min-width: 0; }
+  .livecard .info small { color: var(--muted); display: block; font-weight: 500; }
+  .lib { display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+  .lib .on-screens { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+  .pick { display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pick .thumb { width: 90px; height: 52px; }
+  .yt { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 18px; }
+  .layer .ytbox, .layer .ytbox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   @media (max-width: 700px) {
+    .lib { grid-template-columns: 90px 1fr; }
+    .lib .on-screens { grid-column: 1 / -1; justify-content: flex-start; }
     .item { grid-template-columns: auto 90px 1fr; }
     .thumb { width: 90px; height: 52px; }
     .actions { grid-column: 1 / -1; justify-content: flex-start; }
@@ -164,23 +185,59 @@
 
   <div id="app" hidden>
     <nav class="tabs" role="tablist">
-      <button class="on" data-tab="list">Diffusion</button>
+      <button class="on" data-tab="live">En direct</button>
+      <button data-tab="screens">Écrans</button>
+      <button data-tab="library">Médiathèque</button>
       <button data-tab="brand">Filigrane</button>
       <button data-tab="settings">Réglages</button>
     </nav>
     <main>
-      <section class="panel on" id="tab-list">
-        <div class="folder">Dossier : <b id="folderName"></b> <button class="btn sm" id="changeFolder">Changer</button> <button class="btn sm" id="rescan">Actualiser</button></div>
+      <!-- EN DIRECT -->
+      <section class="panel on" id="tab-live">
         <div class="toolbar">
-          <label class="btn gold">＋ Ajouter vidéos / photos<input type="file" id="file" multiple accept="video/*,image/*" hidden></label>
-          <button class="btn primary" id="openScreen">▶ Ouvrir l'écran</button>
-          <button class="btn" id="btnNext">⏭ Suivant</button>
+          <button class="btn primary" id="openAll">▶ Lancer tous les écrans</button>
+          <span class="hint" style="margin:0">Image rafraîchie chaque seconde sur ce PC, toutes les 5 s à distance (via le dossier).</span>
         </div>
-        <div class="drop" id="drop">Glisse tes vidéos et photos ici.<br><small>Tu peux aussi copier les fichiers directement dans le dossier, même en 4K : ils apparaissent tout seuls.</small></div>
-        <div id="uploads"></div>
-        <div id="items"></div>
+        <div class="livegrid" id="liveGrid"></div>
       </section>
 
+      <!-- ÉCRANS -->
+      <section class="panel" id="tab-screens">
+        <div class="chips" id="screenChips"></div>
+        <div id="screenBox">
+          <div class="row">
+            <label class="f">Nom de l'écran<input id="scName"></label>
+            <label class="f">Affiché sur (écran branché à ce PC)
+              <select id="scDisplay"><option value="">Écran principal</option></select></label>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary" id="scOpen">▶ Ouvrir cet écran</button>
+            <button class="btn" id="scNext">⏭ Suivant</button>
+            <button class="btn" id="detect">Détecter les écrans branchés</button>
+            <button class="btn danger" id="scDelete" style="margin-left:auto">Supprimer cet écran</button>
+          </div>
+          <h3 class="sub">Liste de diffusion</h3>
+          <div id="items"></div>
+          <div class="toolbar"><button class="btn gold" id="addFromLib">＋ Ajouter depuis la médiathèque</button></div>
+        </div>
+      </section>
+
+      <!-- MÉDIATHÈQUE -->
+      <section class="panel" id="tab-library">
+        <div class="folder">Dossier de la médiathèque : <b id="folderName"></b> <button class="btn sm" id="changeFolder">Changer</button> <button class="btn sm" id="rescan">Actualiser</button></div>
+        <div class="toolbar">
+          <label class="btn gold">＋ Importer vidéos / photos<input type="file" id="file" multiple accept="video/*,image/*" hidden></label>
+        </div>
+        <div class="drop" id="drop">Glisse tes vidéos et photos ici.<br><small>Tu peux aussi les copier directement dans le dossier de la médiathèque, même en 4K : elles apparaissent toutes seules.</small></div>
+        <div id="uploads"></div>
+        <form class="yt" id="ytForm">
+          <label class="f" style="flex:1;margin:0">Lien YouTube (diffusé en streaming, Internet requis)<input id="ytUrl" placeholder="https://www.youtube.com/watch?v=…"></label>
+          <button class="btn gold" type="submit">Ajouter le lien</button>
+        </form>
+        <div id="library"></div>
+      </section>
+
+      <!-- FILIGRANE -->
       <section class="panel" id="tab-brand">
         <div class="preview" id="wmPreview"><div class="ph" style="background-image:linear-gradient(135deg,#3b2a1c,#b48a57 60%,#efe1cf)"></div><img class="wm" id="wmImg" alt=""></div>
         <div class="toolbar"><label class="btn gold">Choisir le logo (PNG transparent conseillé)<input type="file" id="wmFile" accept="image/*" hidden></label></div>
@@ -192,10 +249,11 @@
           <label class="f">Taille (% de la largeur) : <span id="wmSizeV"></span><input type="range" id="wmSize" min="3" max="40" step="1"></label>
           <label class="f">Marge : <span id="wmMarginV"></span><input type="range" id="wmMargin" min="0" max="15" step="0.5"></label>
         </div>
-        <p class="hint">Le logo est superposé en direct, tes fichiers ne sont pas modifiés. Tu peux le désactiver pour un élément précis dans sa fiche.</p>
+        <p class="hint">Le logo est superposé en direct sur tous les écrans, tes fichiers ne sont pas modifiés. Tu peux le désactiver pour un élément précis dans sa fiche.</p>
         <button class="btn primary" id="wmSave">Enregistrer</button>
       </section>
 
+      <!-- RÉGLAGES -->
       <section class="panel" id="tab-settings">
         <div class="row">
           <label class="f">Nom de la boutique<input id="sName"></label>
@@ -206,16 +264,33 @@
           <label class="row-toggle">Son des vidéos <span class="switch"><input type="checkbox" id="sSound"><span></span></span></label>
         </div>
         <button class="btn primary" id="sSave">Enregistrer</button>
+
         <fieldset style="margin-top:26px">
+          <legend>Copie locale sur ce PC (lecture plus fluide)</legend>
+          <p class="hint" style="margin-top:4px">Les vidéos et photos des listes de diffusion sont copiées automatiquement dans un dossier de ce PC, puis effacées de ce dossier quand elles sont retirées des listes. L'écran lit la copie locale, sans dépendre du réseau.</p>
+          <div class="folder" style="margin-bottom:8px">Dossier local : <b id="cacheName">aucun</b>
+            <button class="btn sm" id="cachePick">Choisir</button> <button class="btn sm" id="cacheOff" hidden>Désactiver</button></div>
+          <div class="hint" id="cacheStatus"></div>
+        </fieldset>
+
+        <fieldset>
           <legend>Cet ordinateur</legend>
-          <label class="row-toggle">C'est le PC de l'écran de la boutique : ouvrir directement l'écran au lancement de l'application
-            <span class="switch"><input type="checkbox" id="kiosk"><span></span></span></label>
-          <p class="hint">Réglage propre à cet ordinateur. Sur l'écran, bouge la souris pour faire apparaître le bouton « Gestion ».</p>
+          <label class="row-toggle">C'est le PC de la boutique : lancer automatiquement les écrans à l'ouverture de l'application
+            <span class="switch"><input type="checkbox" id="autostart"><span></span></span></label>
+          <p class="hint">Pour que les écrans s'ouvrent sans clic, autorise les fenêtres pop-up pour ce site (icône à droite de la barre d'adresse). Sur un écran, bouge la souris pour faire apparaître les boutons.</p>
         </fieldset>
         <p id="installRow" hidden><button class="btn gold" id="installBtn">Installer l'application sur cet ordinateur</button></p>
       </section>
     </main>
   </div>
+
+  <dialog id="pickDlg">
+    <form method="dialog">
+      <div class="dlg-h"><b>Ajouter à « <span id="pickScreen"></span> »</b><button class="btn sm" value="cancel" aria-label="Fermer">✕</button></div>
+      <div class="dlg-b" id="pickList"></div>
+      <div class="dlg-f"><button class="btn" value="cancel">Fermer</button></div>
+    </form>
+  </dialog>
 
   <dialog id="dlg">
     <form method="dialog" id="form">
@@ -267,7 +342,7 @@
         </fieldset>
       </div>
       <div class="dlg-f">
-        <button type="button" class="btn danger" id="dDelete" style="margin-right:auto">Supprimer</button>
+        <button type="button" class="btn danger" id="dDelete" style="margin-right:auto">Retirer de la liste</button>
         <button class="btn" value="cancel">Annuler</button>
         <button class="btn primary" value="save">Enregistrer</button>
       </div>

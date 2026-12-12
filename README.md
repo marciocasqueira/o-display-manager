@@ -33,6 +33,20 @@ Application web installable pour diffuser des vidéos (jusqu'en 4K) et des photo
    - Un clic passe en plein écran, ou appuie sur F11.
    - Bouge la souris pour faire apparaître le bouton **Gestion**.
 
+## Plusieurs écrans
+
+- **Écrans** : crée un écran par écran physique (Écran 1, Écran 2…), chacun avec sa propre liste de diffusion.
+- **Détecter les écrans branchés** : Edge ou Chrome listent les écrans du PC. Choisis où s'affiche chaque écran (réglage propre à chaque ordinateur).
+- **En direct** : l'image de chaque écran, ce qu'il diffuse et sa progression. Rafraîchie chaque seconde sur le PC de la boutique, toutes les 5 secondes depuis un autre ordinateur qui ouvre le même dossier du NAS.
+
+## Copie locale (lecture fluide)
+
+Dans **Réglages**, choisis un dossier sur le disque du PC de la boutique. Les fichiers des listes de diffusion y sont copiés automatiquement, puis effacés de ce dossier quand ils sont retirés de toutes les listes. Les écrans lisent la copie locale ; la médiathèque peut donc rester sur le NAS.
+
+## YouTube
+
+Un lien YouTube s'ajoute dans la **Médiathèque**. Il est lu en streaming (Internet requis), dans la meilleure qualité disponible, avec ton filigrane par-dessus. Les vidéos YouTube ne sont pas téléchargées. Pour tes propres vidéos, télécharge-les depuis YouTube Studio et importe-les comme des fichiers.
+
 ## Fonctions
 
 - Liste modifiable sans couper l'écran : l'élément en cours se termine, puis le lecteur prend la nouvelle liste.
