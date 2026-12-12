@@ -222,7 +222,8 @@ function normalize(s) {
   if (!screens.length) screens = [{ id: 'ecran-1', name: 'Écran 1', playlistId: playlists[0].id }];
   const pIds = new Set(playlists.map(p => p.id));
   screens = screens.map(sc => ({ id: sc.id, name: String(sc.name || 'Écran').slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null }));
-  return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens };
+  const hiddenFiles = Array.isArray(s.hiddenFiles) ? [...new Set(s.hiddenFiles.filter(f => typeof f === 'string'))] : [];
+  return { app: 'O Display Manager', format: 3, rev: s.rev || 0, updatedAt: s.updatedAt, settings: set, library, playlists, screens, hiddenFiles };
 }
 async function readConfig() {
   try { const f = await libFile(CONFIG); configStamp = f.lastModified; return normalize(JSON.parse(await f.text())); }
@@ -242,6 +243,9 @@ async function writeConfig() {
 async function syncLibrary() {
   const files = await listLibraryFiles(), have = new Set(files);
   const known = new Set(state.library.filter(x => x.file).map(x => x.file));
+  const hidden = new Set(state.hiddenFiles || []);
+  const stillHidden = [...hidden].filter(f => have.has(f));
+  if (stillHidden.length !== hidden.size) state.hiddenFiles = stillHidden;
   let changed = false;
   const before = state.library.length;
   state.library = state.library.filter(x => x.type === 'youtube' || have.has(x.file));
@@ -251,8 +255,9 @@ async function syncLibrary() {
     state.playlists.forEach(p => { p.items = p.items.filter(i => ids.has(i.ref)); });
   }
   for (const f of files.sort((a, b) => a.localeCompare(b, 'fr'))) {
-    if (!known.has(f)) { state.library.push({ id: f, type: kindOf(f), file: f, name: f.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); changed = true; }
+    if (!known.has(f) && !hidden.has(f)) { state.library.push({ id: f, type: kindOf(f), file: f, name: f.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); changed = true; }
   }
+  if (stillHidden.length !== hidden.size) changed = true;
   if (changed) await writeConfig();
   return changed;
 }

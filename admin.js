@@ -443,18 +443,18 @@ const Admin = (() => {
     if (nm && nm !== l.name) { l.name = nm.slice(0, 120); save('Nom enregistré'); }
   });
   $('#lEdit').onclick = () => { const l = libEditing; $('#libDlg').close('cancel'); if (l) { view.fxId = l.id; go({ type: 'effects' }); } };
+  // « Supprimer » retire de la bibliothèque, sans jamais effacer le fichier du disque
   $('#lDelete').onclick = async () => {
     const l = libEditing; if (!l) return;
     const used = playlistsOfItem(l.id).map(p => p.name);
     const versions = l.edits ? [] : state.library.filter(x => x.base === l.id);
-    const fileShared = l.file && state.library.some(x => x.id !== l.id && x.file === l.file);
-    if (!confirm(`Supprimer « ${l.name} »${l.file && !fileShared ? ' et effacer le fichier du dossier' : ''} ?${used.length ? '\nIl sera retiré de : ' + used.join(', ') + '.' : ''}${versions.length ? '\nSes ' + versions.length + ' version(s) retouchée(s) seront aussi supprimées.' : ''}`)) return;
+    if (!confirm(`Retirer « ${l.name} » de la bibliothèque ?${l.file && !l.edits ? '\nLe fichier reste sur le disque, dans le dossier « ' + lib.name + ' ». Tu pourras le réafficher dans Réglages › Emplacement des médias.' : ''}${used.length ? '\nIl sera retiré de : ' + used.join(', ') + '.' : ''}${versions.length ? '\nSes ' + versions.length + ' version(s) retouchée(s) seront aussi retirées.' : ''}`)) return;
     libEditing = null; $('#libDlg').close('cancel');
     const gone = new Set([l.id, ...versions.map(v => v.id)]);
-    if (l.file && (!l.edits) ) { try { await lib.removeEntry(l.file); } catch {} if (thumbs.has(l.file)) { URL.revokeObjectURL(thumbs.get(l.file)); thumbs.delete(l.file); } sizeCache.delete(l.file); }
+    if (l.file && !l.edits) state.hiddenFiles = [...new Set([...(state.hiddenFiles || []), l.file])];
     state.library = state.library.filter(x => !gone.has(x.id));
     state.playlists.forEach(p => { p.items = p.items.filter(i => !gone.has(i.ref)); });
-    save('Supprimé');
+    save('Retiré de la bibliothèque · le fichier est conservé');
   };
   // Import
   async function uniqueName(name) {
@@ -764,7 +764,10 @@ const Admin = (() => {
       ${h2('Copie locale sur ce PC')}<div class="group">
         ${line('Dossier local', '<span id="cacheStatus"></span>', `${cache ? '<button class="btn" id="cacheOff">Désactiver</button>' : ''}<button class="btn" id="cachePick">${cache ? 'Changer…' : 'Choisir un dossier…'}</button>`)}
       </div>
-      <div class="note">Les fichiers des playlists diffusées sur les écrans sont copiés dans ce dossier, puis effacés quand ils n’en font plus partie. Les écrans lisent la copie locale : la lecture est plus fluide, même si la bibliothèque est sur le NAS.</div>`;
+      <div class="note">Les fichiers des playlists diffusées sur les écrans sont copiés dans ce dossier, puis effacés quand ils n’en font plus partie. Les écrans lisent la copie locale : la lecture est plus fluide, même si la bibliothèque est sur le NAS.</div>
+      ${h2('Fichiers retirés de la bibliothèque')}
+      <div class="note">L’application n’efface <b>jamais</b> tes fichiers : « Retirer » les masque seulement. Ils restent dans le dossier de la bibliothèque, et tu peux les réafficher ici.</div>
+      <div class="group">${(state.hiddenFiles || []).length ? state.hiddenFiles.map(f => line(esc(f), '', `<button class="btn" data-unhide="${esc(f)}">Réafficher</button>`)).join('') : line('Aucun fichier retiré', '', '')}</div>`;
       showCache(Cache.status);
     }
     // --- Affichage
@@ -919,6 +922,7 @@ const Admin = (() => {
     body().addEventListener('click', async e => {
       const t = e.target.closest('button, a'); if (!t) return;
       const th = t.dataset.themeSet; if (th) { lsSet('odm-theme', th === 'auto' ? null : th); Appearance.apply(); brandKey = null; return Admin_render(); }
+      if (t.dataset.unhide) { state.hiddenFiles = (state.hiddenFiles || []).filter(f => f !== t.dataset.unhide); await syncLibrary(); return save('Fichier réaffiché dans la bibliothèque'); }
       if (t.dataset.logoDel) { const k = t.dataset.logoDel, old = state.settings.branding[k]; state.settings.branding[k] = ''; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo retiré'); }
       if (t.dataset.builtin) { const [k, id] = t.dataset.builtin.split(':'), old = state.settings.branding[k]; state.settings.branding[k] = 'builtin:' + id; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo choisi'); }
       if (t.dataset.bg) { autoText(t.dataset.bg); fbDraft.bg = t.dataset.bg; document.querySelectorAll('#fbBg [data-bg]').forEach(b => b.classList.toggle('on', b === t)); $('#fbBgPick').value = t.dataset.bg; return paintFbPrev(); }
