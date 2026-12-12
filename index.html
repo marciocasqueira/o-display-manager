@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O Display Manager</title>
+<meta name="theme-color" content="#050505">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#F4EFE7; --card:#fff; --ink:#221B14; --muted:#75685A; --line:#E3D8C6; --gold:#C9963A; --gold2:#E6B65A; --deep:#9A6A24; --ok:#2F7D4F; --warn:#B4542D; --black:#050505; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font: 15px/1.45 Montserrat, system-ui, -apple-system, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; }
+
+  /* ---------- Gestion ---------- */
+  header.top { position: sticky; top: 0; z-index: 20; background: var(--black); color: var(--gold2); padding: 10px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid #2a2116; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand img { width: 40px; height: 40px; }
+  .brand .script { font-family: 'Great Vibes', cursive; font-size: 32px; line-height: 1; color: var(--gold2); }
+  .brand .caps { font-weight: 700; font-size: 12px; letter-spacing: 5px; color: var(--gold2); }
+  #live { margin-left: auto; font-size: 13px; color: #d8c49a; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #6b5a40; display: inline-block; }
+  .dot.on { background: #4cd07d; box-shadow: 0 0 0 3px rgba(76,208,125,.25); }
+  nav.tabs { display: flex; gap: 4px; padding: 12px 18px 0; max-width: 1100px; margin: auto; }
+  nav.tabs button { border: 0; background: transparent; padding: 10px 16px; border-radius: 10px 10px 0 0; font-weight: 600; color: var(--muted); cursor: pointer; }
+  nav.tabs button.on { background: var(--card); color: var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 0 18px 80px; }
+  .panel { background: var(--card); border-radius: 0 12px 12px 12px; padding: 18px; display: none; }
+  .panel.on { display: block; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 10px 14px; border-radius: 9px; cursor: pointer; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+  .btn:hover { border-color: var(--gold); }
+  .btn.primary { background: var(--black); border-color: var(--black); color: var(--gold2); }
+  .btn.gold { background: var(--deep); border-color: var(--deep); color: #fff; }
+  .btn.danger { color: var(--warn); }
+  .btn.sm { padding: 6px 10px; font-size: 13px; min-height: 36px; }
+  .folder { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--muted); margin-bottom: 14px; }
+  .folder b { color: var(--ink); }
+  .drop { border: 2px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); margin-bottom: 14px; transition: .2s; }
+  .drop.over { border-color: var(--gold); background: #fbf6ee; color: var(--ink); }
+  .up { font-size: 13px; margin: 6px 0; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bar i { display: block; height: 100%; background: var(--gold); width: 0; transition: width .2s; }
+  .item { display: grid; grid-template-columns: auto 120px 1fr auto; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: #fff; }
+  .item.off { opacity: .5; }
+  .item.playing { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(47,125,79,.15); }
+  .thumb { width: 120px; height: 68px; border-radius: 8px; overflow: hidden; background: #111; position: relative; }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .t { position: absolute; left: 4px; bottom: 4px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+  .meta b { display: block; word-break: break-word; }
+  .meta small { color: var(--muted); display: block; }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 20px; background: #f3e9d8; color: #6b4a1e; }
+  .tag.ok { background: #e2f2e8; color: var(--ok); }
+  .tag.wait { background: #f6e7dd; color: var(--warn); }
+  .order { display: flex; flex-direction: column; gap: 4px; }
+  .order button { border: 1px solid var(--line); background: #fff; border-radius: 6px; width: 32px; height: 28px; cursor: pointer; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+  .switch { position: relative; width: 42px; height: 24px; display: inline-block; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: #ccc; border-radius: 24px; transition: .2s; cursor: pointer; }
+  .switch span::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: var(--ok); }
+  .switch input:checked + span::before { transform: translateX(18px); }
+  .switch input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(640px, 96vw); max-height: 92vh; }
+  dialog::backdrop { background: rgba(10,8,5,.6); }
+  .dlg-h { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; background: #fff; z-index: 2; }
+  .dlg-b { padding: 16px 18px; }
+  .dlg-f { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: 0; background: #fff; }
+  label.f { display: block; margin-bottom: 12px; font-weight: 600; font-size: 14px; }
+  label.f input:not([type=checkbox]), label.f select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  label.row-toggle { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; margin-bottom: 12px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 4px; margin: 0 0 14px; }
+  legend { font-weight: 700; padding: 0 6px; }
+  .days { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .days label { border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; cursor: pointer; user-select: none; }
+  .days input { position: absolute; opacity: 0; }
+  .days label:has(input:checked) { background: var(--black); color: var(--gold2); border-color: var(--black); }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .preview { width: 100%; aspect-ratio: 16/9; background: #111; border-radius: 10px; overflow: hidden; position: relative; margin-bottom: 14px; }
+  .preview .ph { position: absolute; inset: 0; background-size: cover; background-position: center; }
+  .preview video { width: 100%; height: 100%; object-fit: contain; }
+  .preview .wm { position: absolute; pointer-events: none; }
+  .hint { font-size: 13px; color: var(--muted); margin: -4px 0 12px; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--black); color: var(--gold2); padding: 10px 16px; border-radius: 10px; opacity: 0; transition: .3s; z-index: 99; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .welcome { max-width: 620px; margin: 40px auto; text-align: center; background: #fff; border-radius: 16px; padding: 36px 28px; }
+  .welcome img { width: 96px; height: 96px; }
+  .welcome h1 { font-family: 'Great Vibes', cursive; font-weight: 400; font-size: 52px; margin: 8px 0 0; color: var(--deep); }
+  .welcome .caps { font-weight: 700; letter-spacing: 6px; font-size: 13px; color: var(--deep); margin-bottom: 18px; }
+  .welcome p { color: var(--muted); }
+  .warnbox { background: #fbeee6; color: #7a3a1c; border-radius: 10px; padding: 12px 14px; font-size: 14px; margin: 14px 0; text-align: left; }
+  .vignette::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
+  .glow::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at center, rgba(255,255,255,.12), transparent 70%); mix-blend-mode: screen; }
+  @keyframes od-move { from { transform: var(--from); } to { transform: var(--to); } }
+  @media (max-width: 700px) {
+    .item { grid-template-columns: auto 90px 1fr; }
+    .thumb { width: 90px; height: 52px; }
+    .actions { grid-column: 1 / -1; justify-content: flex-start; }
+    .row { grid-template-columns: 1fr; }
+    .brand .script { font-size: 26px; }
+  }
+
+  /* ---------- Écran ---------- */
+  body.screen { background: #000; overflow: hidden; height: 100vh; }
+  body.screen.idle { cursor: none; }
+  .layer { position: absolute; inset: 0; opacity: 0; overflow: hidden; background: #000; }
+  .layer.show { opacity: 1; z-index: 2; }
+  .layer video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .layer .photo { position: absolute; inset: 0; background-size: cover; background-position: center; will-change: transform; }
+  .layer .backdrop { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(30px) brightness(.5); }
+  .layer .fit { position: absolute; inset: 0; background-size: contain; background-repeat: no-repeat; background-position: center; will-change: transform; }
+  #wm { position: absolute; z-index: 10; pointer-events: none; transition: opacity .6s; opacity: 0; }
+  #fallback { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; flex-direction: column; text-align: center; background: radial-gradient(circle at 50% 42%, #1C1610, #050505 70%); }
+  #fallback.show { display: flex; }
+  #fallback img { max-width: 28vw; max-height: 34vh; margin-bottom: 3vh; }
+  #fallback h1 { font-family: 'Great Vibes', cursive; font-weight: 400; font-size: 8vw; margin: 0; color: var(--gold2); line-height: 1.1; }
+  #fallback p { font-weight: 600; letter-spacing: .5vw; font-size: 1.2vw; color: #A8823F; margin: 2vh 0 0; text-transform: uppercase; }
+  #start { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: #050505; color: var(--gold2); text-align: center; padding: 20px; }
+  #start img { width: 140px; height: 140px; }
+  #start button { background: var(--gold2); color: #050505; border: 0; border-radius: 12px; padding: 18px 30px; font-weight: 700; font-size: 20px; cursor: pointer; }
+  #start p { color: #bfa673; max-width: 520px; margin: 0; }
+  #screenbar { position: absolute; top: 14px; right: 14px; z-index: 40; display: flex; gap: 8px; opacity: 0; transition: opacity .3s; }
+  body.screen:not(.idle) #screenbar { opacity: 1; }
+  #screenbar button { background: rgba(5,5,5,.8); color: var(--gold2); border: 1px solid #4a3a20; border-radius: 9px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+  #status { position: absolute; left: 14px; bottom: 12px; z-index: 20; color: #fff; font-size: 12px; opacity: 0; transition: opacity .4s; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 4px; }
+  #status.show { opacity: .85; }
+</style>
+</head>
+<body>
+
+<!-- =================== GESTION =================== -->
+<div id="admin" hidden>
+  <header class="top">
+    <div class="brand"><img src="icons/icon.svg" alt=""><span class="script">O Display</span><span class="caps">MANAGER</span></div>
+    <div id="live"><span class="dot" id="dot"></span><span id="liveTxt">Écran fermé</span></div>
+  </header>
+
+  <!-- Accueil : choix du dossier -->
+  <section class="welcome" id="welcome" hidden>
+    <img src="icons/icon.svg" alt="">
+    <h1>O Display</h1>
+    <div class="caps">MANAGER</div>
+    <div id="welcomeFirst">
+      <p>Choisis le dossier où se trouvent (ou se trouveront) tes vidéos et photos. Il peut être sur ce PC ou sur ton NAS. La liste de diffusion et les réglages y sont enregistrés aussi.</p>
+      <button class="btn primary" id="pick">Choisir le dossier de diffusion</button>
+    </div>
+    <div id="welcomeAgain" hidden>
+      <p>Pour reprendre, autorise de nouveau l'accès au dossier <b id="againName"></b>.</p>
+      <button class="btn primary" id="regrant">Autoriser l'accès au dossier</button>
+      <p><button class="btn sm" id="pick2">Choisir un autre dossier</button></p>
+    </div>
+    <div class="warnbox" id="unsupported" hidden>Ce navigateur ne sait pas ouvrir un dossier. Utilise <b>Microsoft Edge</b> ou <b>Google Chrome</b> sur un ordinateur.</div>
+  </section>
+
+  <div id="app" hidden>
+    <nav class="tabs" role="tablist">
+      <button class="on" data-tab="list">Diffusion</button>
+      <button data-tab="brand">Filigrane</button>
+      <button data-tab="settings">Réglages</button>
+    </nav>
+    <main>
+      <section class="panel on" id="tab-list">
+        <div class="folder">Dossier : <b id="folderName"></b> <button class="btn sm" id="changeFolder">Changer</button> <button class="btn sm" id="rescan">Actualiser</button></div>
+        <div class="toolbar">
+          <label class="btn gold">＋ Ajouter vidéos / photos<input type="file" id="file" multiple accept="video/*,image/*" hidden></label>
+          <button class="btn primary" id="openScreen">▶ Ouvrir l'écran</button>
+          <button class="btn" id="btnNext">⏭ Suivant</button>
+        </div>
+        <div class="drop" id="drop">Glisse tes vidéos et photos ici.<br><small>Tu peux aussi copier les fichiers directement dans le dossier, même en 4K : ils apparaissent tout seuls.</small></div>
+        <div id="uploads"></div>
+        <div id="items"></div>
+      </section>
+
+      <section class="panel" id="tab-brand">
+        <div class="preview" id="wmPreview"><div class="ph" style="background-image:linear-gradient(135deg,#3b2a1c,#b48a57 60%,#efe1cf)"></div><img class="wm" id="wmImg" alt=""></div>
+        <div class="toolbar"><label class="btn gold">Choisir le logo (PNG transparent conseillé)<input type="file" id="wmFile" accept="image/*" hidden></label></div>
+        <label class="row-toggle">Afficher le filigrane <span class="switch"><input type="checkbox" id="wmEnabled"><span></span></span></label>
+        <div class="row">
+          <label class="f">Position
+            <select id="wmPos"><option value="top-left">En haut à gauche</option><option value="top-right">En haut à droite</option><option value="bottom-left">En bas à gauche</option><option value="bottom-right">En bas à droite</option><option value="center">Centre</option></select></label>
+          <label class="f">Opacité : <span id="wmOpV"></span><input type="range" id="wmOp" min="0.05" max="1" step="0.05"></label>
+          <label class="f">Taille (% de la largeur) : <span id="wmSizeV"></span><input type="range" id="wmSize" min="3" max="40" step="1"></label>
+          <label class="f">Marge : <span id="wmMarginV"></span><input type="range" id="wmMargin" min="0" max="15" step="0.5"></label>
+        </div>
+        <p class="hint">Le logo est superposé en direct, tes fichiers ne sont pas modifiés. Tu peux le désactiver pour un élément précis dans sa fiche.</p>
+        <button class="btn primary" id="wmSave">Enregistrer</button>
+      </section>
+
+      <section class="panel" id="tab-settings">
+        <div class="row">
+          <label class="f">Nom de la boutique<input id="sName"></label>
+          <label class="f">Texte quand rien n'est programmé<input id="sFallback"></label>
+          <label class="f">Durée par défaut d'une photo (secondes)<input type="number" id="sDur" min="2" max="3600"></label>
+          <label class="f">Transition<select id="sTrans"><option value="fade">Fondu enchaîné</option><option value="none">Coupe franche</option></select></label>
+          <label class="f">Durée du fondu (secondes)<input type="number" id="sTransDur" min="0" max="5" step="0.1"></label>
+          <label class="row-toggle">Son des vidéos <span class="switch"><input type="checkbox" id="sSound"><span></span></span></label>
+        </div>
+        <button class="btn primary" id="sSave">Enregistrer</button>
+        <fieldset style="margin-top:26px">
+          <legend>Cet ordinateur</legend>
+          <label class="row-toggle">C'est le PC de l'écran de la boutique : ouvrir directement l'écran au lancement de l'application
+            <span class="switch"><input type="checkbox" id="kiosk"><span></span></span></label>
+          <p class="hint">Réglage propre à cet ordinateur. Sur l'écran, bouge la souris pour faire apparaître le bouton « Gestion ».</p>
+        </fieldset>
+        <p id="installRow" hidden><button class="btn gold" id="installBtn">Installer l'application sur cet ordinateur</button></p>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="dlg">
+    <form method="dialog" id="form">
+      <div class="dlg-h"><b id="dTitle">Modifier</b><button class="btn sm" value="cancel" aria-label="Fermer">✕</button></div>
+      <div class="dlg-b">
+        <div class="preview" id="dPreview"></div>
+        <label class="f">Nom<input id="dName"></label>
+        <div class="row" id="imgOpts">
+          <label class="f">Durée d'affichage (s)<input type="number" id="dDur" min="2" max="3600"></label>
+          <label class="f">Mouvement
+            <select id="dEffect">
+              <option value="kenburns">Ken Burns (zoom + glissement doux)</option>
+              <option value="zoom-in">Zoom avant</option><option value="zoom-out">Zoom arrière</option>
+              <option value="pan-left">Glissement vers la gauche</option><option value="pan-right">Glissement vers la droite</option>
+              <option value="pan-up">Glissement vers le haut</option><option value="pan-down">Glissement vers le bas</option>
+              <option value="random">Aléatoire</option><option value="none">Fixe</option>
+            </select></label>
+        </div>
+        <label class="f">Effet artistique
+          <select id="dFilter">
+            <option value="none">Aucun</option><option value="warm">Chaleureux</option><option value="cool">Frais</option>
+            <option value="pop">Couleurs vives</option><option value="vintage">Vintage</option><option value="sepia">Sépia</option>
+            <option value="noir">Noir &amp; blanc</option><option value="dramatic">Dramatique</option><option value="dream">Rêveur</option>
+            <option value="aquarelle">Aquarelle (photos uniquement)</option>
+          </select></label>
+        <label class="row-toggle">Filigrane sur cet élément <span class="switch"><input type="checkbox" id="dWm"><span></span></span></label>
+        <fieldset>
+          <legend>Programmation</legend>
+          <div class="presets">
+            <button type="button" class="btn sm" data-preset="always">Toujours</button>
+            <button type="button" class="btn sm" data-preset="weekend">Week-end</button>
+            <button type="button" class="btn sm" data-preset="sat">Samedi</button>
+            <button type="button" class="btn sm" data-preset="sun">Dimanche</button>
+            <button type="button" class="btn sm" data-preset="week">Lun → Ven</button>
+            <button type="button" class="btn sm" data-preset="morning">Matin</button>
+            <button type="button" class="btn sm" data-preset="afternoon">Après-midi</button>
+          </div>
+          <div class="row">
+            <label class="f">Début (date)<input type="date" id="dStart"></label>
+            <label class="f">Fin (date)<input type="date" id="dEnd"></label>
+          </div>
+          <div style="font-weight:600;font-size:14px">Jours <small style="color:var(--muted);font-weight:400">(aucun = tous les jours)</small></div>
+          <div class="days" id="dDays"></div>
+          <div class="row">
+            <label class="f">De (heure)<input type="time" id="dFrom"></label>
+            <label class="f">À (heure)<input type="time" id="dTo"></label>
+          </div>
+          <p class="hint" id="dSummary"></p>
+        </fieldset>
+      </div>
+      <div class="dlg-f">
+        <button type="button" class="btn danger" id="dDelete" style="margin-right:auto">Supprimer</button>
+        <button class="btn" value="cancel">Annuler</button>
+        <button class="btn primary" value="save">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- =================== ÉCRAN =================== -->
+<div id="screen" hidden>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="aquarelle" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" seed="4" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="14" xChannelSelector="R" yChannelSelector="G" result="d"/>
+      <feGaussianBlur in="d" stdDeviation="1.2" result="b"/>
+      <feComponentTransfer in="b"><feFuncR type="discrete" tableValues="0 .2 .4 .6 .8 1"/><feFuncG type="discrete" tableValues="0 .2 .4 .6 .8 1"/><feFuncB type="discrete" tableValues="0 .2 .4 .6 .8 1"/></feComponentTransfer>
+    </filter>
+  </svg>
+  <div id="A" class="layer"></div>
+  <div id="B" class="layer"></div>
+  <div id="fallback"><img id="fbLogo" alt="" hidden><h1 id="fbText">Bienvenue</h1><p id="fbSub"></p></div>
+  <img id="wm" alt="">
+  <div id="status"></div>
+  <div id="screenbar"><button id="fsBtn">Plein écran</button><button id="toAdmin">Gestion</button></div>
+  <div id="start" hidden>
+    <img src="icons/icon.svg" alt="">
+    <button id="startBtn">Démarrer la diffusion</button>
+    <p id="startMsg">Un clic pour autoriser l'accès au dossier et passer en plein écran.</p>
+  </div>
+</div>
+
+<script src="schedule.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

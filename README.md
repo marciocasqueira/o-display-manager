@@ -1,0 +1,51 @@
+# O Display Manager
+
+Application web installable pour diffuser des vidéos (jusqu'en 4K) et des photos promotionnelles sur l'écran de la boutique **O Délices**.
+
+- **Aucun serveur, aucune installation technique.** L'application s'ouvre dans Microsoft Edge ou Google Chrome et s'installe d'un clic.
+- **Les vidéos restent chez toi**, dans un dossier choisi sur le PC ou sur le NAS. Elles ne sont jamais envoyées sur Internet, et leur taille n'est pas limitée.
+- **La liste de diffusion et les réglages** sont enregistrés dans ce même dossier, dans le fichier `odm-config.json`.
+
+## Utilisation
+
+1. Ouvre l'adresse de l'application dans **Edge** ou **Chrome**, sur un ordinateur.
+2. Clique sur l'icône « Installer » dans la barre d'adresse. Le bouton est aussi dans **Réglages**.
+3. Choisis le **dossier de diffusion** :
+   - un dossier sur le PC, par exemple `Vidéos\O Display` ;
+   - ou un dossier partagé du NAS, connecté comme lecteur réseau.
+4. Quand le navigateur demande l'accès au dossier, choisis **« Autoriser à chaque visite »**.
+5. Ajoute tes vidéos et tes photos :
+   - avec le bouton **Ajouter**, ou en les glissant dans la page ;
+   - ou en les copiant directement dans le dossier. C'est le plus pratique pour les gros fichiers 4K : ils apparaissent tout seuls.
+6. Clique sur **Ouvrir l'écran** pour voir la diffusion.
+
+## Préparer sur le portable, diffuser à la boutique
+
+- **Dossier sur le NAS** : les deux ordinateurs ouvrent le même dossier, donc il n'y a rien à transférer. Les changements faits sur le portable s'affichent à l'écran de la boutique en quelques secondes.
+- **Dossier local** : copie le dossier en entier sur le PC de la boutique, par exemple avec une clé USB, puis choisis-le dans l'application.
+
+## Le PC de la boutique
+
+1. Installe l'application, choisis le dossier, puis dans **Réglages** active :
+   > C'est le PC de l'écran de la boutique : ouvrir directement l'écran au lancement
+2. Ouvre `edge://apps` dans Edge, fais un clic droit sur O Display Manager, puis choisis **Démarrer automatiquement à la connexion**.
+3. Au démarrage, l'écran se lance seul.
+   - Un clic passe en plein écran, ou appuie sur F11.
+   - Bouge la souris pour faire apparaître le bouton **Gestion**.
+
+## Fonctions
+
+- Liste modifiable sans couper l'écran : l'élément en cours se termine, puis le lecteur prend la nouvelle liste.
+- Programmation : dates, jours de la semaine (week-end, samedi…) et créneaux horaires.
+- Filigrane : ton logo superposé, avec position, opacité et taille réglables.
+- Photos animées : Ken Burns, zooms, glissements.
+- Effets artistiques : vintage, noir et blanc, couleurs vives, rêveur, aquarelle…
+- Écran d'attente quand rien n'est programmé.
+- Fonctionne hors ligne une fois installée.
+
+## Formats conseillés
+
+- **Vidéos** : MP4 en H.264, jusqu'en 4K.
+- **Photos** : JPG ou WebP d'au moins 1920 px de large.
+
+Les fichiers dont le nom commence par `_` sont ignorés. C'est le cas du logo utilisé pour le filigrane.
