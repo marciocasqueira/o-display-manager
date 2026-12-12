@@ -139,6 +139,26 @@ const Admin = (() => {
   });
   $('#navBack').onclick = () => { if (navPos > 0) history.back(); };
   $('#navFwd').onclick = () => { if (navPos < navMax) history.forward(); };
+  // Filet de sécurité pour les clics : si le bouton a bougé ou a été redessiné entre l'appui et le relâchement,
+  // le navigateur n'envoie pas de « click ». On le renvoie nous-mêmes, une seule fois.
+  (() => {
+    const SEL = 'button, .card, a[href], [role=tab]';
+    let down = null, pend = null, got = false;
+    document.addEventListener('pointerdown', e => { if (e.button !== 0 || e.pointerType === 'touch') { down = null; return; } const el = e.target.closest(SEL); down = el && !el.closest('input, select, textarea') ? { el, x: e.clientX, y: e.clientY, t: Date.now(), key: el.outerHTML.slice(0, 300) } : null; }, true);
+    document.addEventListener('click', e => { const d = pend || down; if (d && (d.el.contains(e.target) || e.target.closest(SEL) === d.el)) got = true; }, true);
+    document.addEventListener('pointerup', e => {
+      const d = down; down = null; got = false; pend = d; if (!d || e.button !== 0) { pend = null; return; }
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || Date.now() - d.t > 1200) { pend = null; return; }
+      setTimeout(() => {
+        if (pend === d) pend = null;
+        if (got) { got = false; return; }
+        let el = d.el;
+        if (!el.isConnected) { const c = document.elementFromPoint(d.x, d.y); el = c && c.closest(SEL); if (!el || el.outerHTML.slice(0, 300) !== d.key) return; }
+        if (el.disabled || el.closest('[hidden]')) return;
+        el.click();
+      }, 0);
+    }, true);
+  })();
   // Menu : la page s'ouvre dès l'appui (pas d'attente du relâchement), le clavier reste géré par « click »
   function goSec(btn) { const sec = btn.dataset.sec; if (secOf(view) === sec && TABS[sec]) return; go({ ...SEC_HOME[sec], id: null }); }
   const side = document.querySelector('.side');
@@ -177,9 +197,9 @@ const Admin = (() => {
   $('#addScreen').onclick = () => {
     const n = state.screens.length + 1;
     let id = 'ecran-' + n; while (state.screens.some(s => s.id === id)) id = 'ecran-' + uid().slice(0, 4);
-    state.screens.push({ id, name: 'Écran ' + n, playlistId: null });
-    view = { ...view, type: 'screen', id };
-    save('Écran ajouté').then(() => go({}));
+    state.screens.push({ id, name: 'Écran ' + n, playlistId: null, slots: [] });
+    save('Écran ajouté (aucune playlist créée) · donne-lui un nom');
+    go({ type: 'screen', id }); $('#scOptions').click(); setTimeout(() => { $('#scName').select(); }, 60);
   };
   function newPlaylist() {
     const n = state.playlists.length + 1;
@@ -193,7 +213,7 @@ const Admin = (() => {
   // ---------- Héros (ce qui passe en ce moment) ----------
   function heroHtml(sc, small, dyn = true) {
     const l = liveOf(sc.id), it = l && l.info.item;
-    if (!l) return `<div class="hero ${small ? 'sm' : ''}"><div class="empty"><b>${esc(sc.name)} est fermé</b><span>L’écran ne diffuse pas en ce moment.</span><button class="btn primary" data-open="${esc(sc.id)}">Ouvrir l’écran</button></div></div>`;
+    if (!l) return `<div class="hero ${small ? 'sm' : ''}"><div class="empty"><b>${esc(sc.name)} n’est pas connecté</b><span>Tu peux déjà lui attribuer une playlist : il la diffusera dès qu’il sera ouvert.</span><button class="btn primary" data-open="${esc(sc.id)}">Ouvrir sur ce PC</button></div></div>`;
     const img = it && it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url;
     const info = l.info, pct = info.progress != null ? Math.round(info.progress * 100) : null;
     const meta = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : 'Rien n’est programmé en ce moment';
@@ -240,24 +260,22 @@ const Admin = (() => {
     const key = lsGet('odm-display-' + sc.id), d = key && displays.find(x => displayKey(x) === key);
     $('#scSub').textContent = [d ? displayName(d) : key ? key.split('@')[0] : 'Écran principal', cache ? (Cache.status.copying ? 'copie locale en cours' : 'copie locale à jour') : null].filter(Boolean).join(' · ');
     patchHero($('#scHero'), sc, false);
-    $('#scPlaylists').innerHTML = state.playlists.map(p => `<button class="chip ${sc.playlistId === p.id ? 'on' : ''}" data-pick-pl="${esc(p.id)}">${sc.playlistId === p.id ? '✓ ' : ''}${esc(p.name)}</button>`).join('') + '<button class="chip" id="scNewPl">＋ Nouvelle playlist</button>';
+    $('#scPlSel').innerHTML = '<option value="">— Aucune (écran d’attente) —</option>' + state.playlists.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    $('#scPlSel').value = sc.playlistId || '';
     const p = activePlaylist(sc), nsl = (sc.slots || []).length, asl = activeSlot(sc);
+    $('#scSlots').textContent = nsl ? `${nsl} créneau${nsl > 1 ? 'x' : ''} : ` + sc.slots.map(x => { const q = playlistById(x.playlistId); return (q ? '« ' + q.name + ' » ' : '') + ODSchedule.describe({ schedule: x }).toLowerCase(); }).join(' ; ') : 'Aucun : la playlist attribuée passe tout le temps.';
+    $('#scNowTitle').textContent = p ? `En ce moment : « ${p.name} »${asl ? ' (créneau programmé)' : ''}` : 'En ce moment : écran d’attente';
     $('#scEditPl').hidden = !p;
-    $('#scPlaylists').insertAdjacentHTML('beforeend', `<span class="subt" style="margin:0 0 0 6px;align-self:center">${nsl ? `Playlist par défaut · ${nsl} créneau${nsl > 1 ? 'x' : ''} programmé${nsl > 1 ? 's' : ''}${asl ? ' (en cours : « ' + esc(p.name) + ' »)' : ''} · ` : ''}<button class="link" id="scGoPlan">Planifier ›</button></span>`);
     const l = liveOf(sc.id), playing = l && l.info.item && l.info.item.id;
-    $('#scPreview').innerHTML = !p ? '<div class="empty-note" style="grid-column:1/-1">Choisis la playlist que cet écran doit diffuser.</div>'
+    $('#scPreview').innerHTML = !p ? '<div class="empty-note" style="grid-column:1/-1">Aucune playlist attribuée : l’écran affiche l’écran d’attente. Choisis une playlist ci-dessus.</div>'
       : p.items.length ? p.items.map((e, i) => { const li = libItem(e.ref); if (!li) return ''; const wait = e.enabled && !ODSchedule.isActive(e);
         return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" data-goto-pl="${esc(p.id)}"><div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}">${playing === e.uid ? '<span class="now"><i></i>À l’écran</span>' : `<span class="num">${i + 1}</span>`}</div><span class="t">${esc(li.name)}</span><span class="s">${esc(e.enabled ? ODSchedule.describe(e) : 'Désactivé')}</span></button>`; }).join('')
       : '<div class="empty-note" style="grid-column:1/-1">Cette playlist est vide.</div>';
     fillAll($('#scPreview'));
   }
-  $('#scPlaylists').addEventListener('click', e => {
-    if (e.target.closest('#scNewPl')) { const sc = curScreen(); const pl = { id: 'pl-' + uid(), name: 'Playlist ' + sc.name, createdAt: new Date().toISOString(), items: [] }; state.playlists.push(pl); sc.playlistId = pl.id; return save('Playlist créée et diffusée sur ' + sc.name); }
-    const b = e.target.closest('[data-pick-pl]'); if (!b) return;
-    const sc = curScreen(); sc.playlistId = b.dataset.pickPl; save('« ' + playlistById(sc.playlistId).name + ' » sur ' + sc.name);
-  });
+  $('#scPlSel').addEventListener('change', () => { const sc = curScreen(); sc.playlistId = $('#scPlSel').value || null; const p = playlistById(sc.playlistId); save(p ? '« ' + p.name + ' » attribuée à ' + sc.name : sc.name + ' : plus de playlist attribuée'); });
   $('#scPreview').addEventListener('click', e => { const c = e.target.closest('[data-goto-pl]'); if (c) go({ type: 'playlist', id: c.dataset.gotoPl }); });
-  $('#scPlaylists').addEventListener('click', e => { if (e.target.id === 'scGoPlan') go({ type: 'planning' }); });
+  $('#scGoPlan').onclick = () => go({ type: 'planning' });
   $('#scEditPl').onclick = () => { const p = activePlaylist(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
   $('#scOpen').onclick = () => openScreen(curScreen().id);
   $('#scOptions').onclick = () => {
@@ -372,11 +390,11 @@ const Admin = (() => {
     return [t ? fmtTime(t) + ' de photos' : '', vids ? vids + ' vidéo' + (vids > 1 ? 's' : '') : ''].filter(Boolean).join(' + ');
   }
   function renderPlaylists() {
-    $('#plsSub').textContent = `${state.playlists.length} playlist${state.playlists.length > 1 ? 's' : ''} · une playlist peut passer sur plusieurs écrans`;
+    $('#plsSub').textContent = `${state.playlists.length} playlist${state.playlists.length > 1 ? 's' : ''} · crée tes playlists ici, puis attribue-les à un ou plusieurs écrans`;
     $('#plsGrid').innerHTML = state.playlists.map(p => {
       const on = screensOfPlaylist(p.id).map(s => s.name), firsts = p.items.slice(0, 4);
       const tiles = [0, 1, 2, 3].map(i => firsts[i] ? `<div data-ref="${esc(firsts[i].ref)}" data-nobadge="1"></div>` : '<div></div>').join('');
-      return `<button class="card" data-open-pl="${esc(p.id)}"><div class="art mosaic">${tiles}</div><span class="t">${esc(p.name)}</span><span class="s">${p.items.length} élément${p.items.length > 1 ? 's' : ''}${on.length ? ' · sur ' + esc(on.join(', ')) : ''}</span></button>`;
+      return `<button class="card" data-open-pl="${esc(p.id)}"><div class="art mosaic">${tiles}</div><span class="t">${esc(p.name)}</span><span class="s">${p.items.length} élément${p.items.length > 1 ? 's' : ''}${on.length ? ' · attribuée à ' + esc(on.join(', ')) : ' · non attribuée'}</span></button>`;
     }).join('') + `<button class="card add" id="plsAddCard"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Nouvelle playlist</span><span class="s">Vide, à remplir</span></button>`;
     fillAll($('#plsGrid'));
     const scope = lsGet('odm-cache-scope') || 'screens';
@@ -406,7 +424,7 @@ const Admin = (() => {
     $('#plSub').textContent = p.items.length ? `${p.items.length} élément${p.items.length > 1 ? 's' : ''} · ${active} en ce moment${dur ? ' · ' + dur : ''}` : 'Playlist vide';
     const planned = state.screens.filter(s => (s.slots || []).some(x => x.playlistId === p.id)).map(s => s.name + ' (' + s.slots.filter(x => x.playlistId === p.id).map(x => ODSchedule.describe({ schedule: x })).join(' ; ') + ')');
     $('#plSub').textContent += planned.length ? ' · programmée sur ' + planned.join(', ') : '';
-    $('#plScreens').innerHTML = '<span class="subt" style="margin:0 6px 0 0;align-self:center">Par défaut sur</span>' + state.screens.map(s => `<button class="chip ${s.playlistId === p.id ? 'on' : ''}" data-assign="${esc(s.id)}">${s.playlistId === p.id ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
+    $('#plScreens').innerHTML = '<span class="subt" style="margin:0 6px 0 0;align-self:center">Attribuée à</span>' + state.screens.map(s => `<button class="chip ${s.playlistId === p.id ? 'on' : ''}" data-assign="${esc(s.id)}">${s.playlistId === p.id ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
     const playingIds = new Set(screensOfPlaylist(p.id).map(s => { const l = liveOf(s.id); return l && l.info.item && l.info.item.id; }).filter(Boolean));
     $('#items').innerHTML = p.items.map((e, i) => {
       const li = libItem(e.ref); if (!li) return '';

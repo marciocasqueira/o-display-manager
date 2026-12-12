@@ -209,7 +209,7 @@
   .item { display: flex; align-items: center; gap: 11px; width: 100%; border: 0; background: none; padding: 7px 10px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--ink); text-align: left; min-height: 40px; }
   .item:hover { background: var(--hov); }
   .item.on { background: var(--pill); font-weight: 600; }
-  .item:active { transform: scale(.97); }
+  .item:active { background: var(--pill); }
   .cicon { width: 26px; height: 26px; border-radius: 7px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--cc); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); }
   .clabel { flex: 1; min-width: 0; }
   .ccount { font-size: 12px; color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -386,14 +386,14 @@
 /* Réactivité : retour visuel immédiat au clic, pas d'attente du « double appui » */
 button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .btn, .chip, .nav, .cathead, .glass, .iconbtn, .themesw button { transition: transform .08s ease, background-color .12s ease; }
-.btn:active, .chip:active, .nav:active, .cathead:active, .glass:active, .iconbtn:active, .themesw button:active { transform: scale(.96); }
-.card:active .art { transform: scale(.98); }
+.btn:active, .chip:active, .glass:active, .iconbtn:active, .themesw button:active, .tabs button:active { filter: brightness(.9); }
+.card:active .art { filter: brightness(.92); }
 
 .navbtns { position: fixed; top: 16px; left: 294px; z-index: 50; display: flex; gap: 6px; }
 #app[hidden] ~ .navbtns, body.screen .navbtns { display: none; }
 .navbtns button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(12px); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: transform .08s ease, opacity .15s; }
 .navbtns button:hover:not(:disabled) { background: var(--fill); }
-.navbtns button:active:not(:disabled) { transform: scale(.92); }
+.navbtns button:active:not(:disabled) { filter: brightness(.85); }
 .navbtns button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 900px) { .navbtns { left: auto; right: 12px; top: 30px; } }
 </style>
@@ -456,8 +456,12 @@ button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulat
         </div>
         <div id="scHero"></div>
         <div style="display:flex;flex-direction:column;gap:14px">
-          <div class="between"><h2>Playlist diffusée</h2><button class="link" id="scEditPl">Modifier la playlist</button></div>
-          <div class="chips" id="scPlaylists"></div>
+          <h2>Ce que diffuse cet écran</h2>
+          <div class="group" style="max-width:900px">
+            <div class="line"><div class="lbl">Playlist attribuée<small>Diffusée en continu, en dehors des créneaux programmés. Les playlists se créent dans la rubrique Playlists.</small></div><select id="scPlSel" aria-label="Playlist attribuée à cet écran"></select></div>
+            <div class="line"><div class="lbl">Créneaux programmés<small id="scSlots"></small></div><button class="btn" id="scGoPlan">Planifier</button></div>
+          </div>
+          <div class="between"><h2 id="scNowTitle" style="font-size:17px">En ce moment</h2><button class="link" id="scEditPl">Modifier cette playlist</button></div>
           <div class="cards" id="scPreview"></div>
         </div>
       </section>

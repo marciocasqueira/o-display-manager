@@ -37,6 +37,7 @@ const EVENTS = [
   ['F', 'Boutons Précédent / Suivant de navigation'], ['F', 'Média précédent dans le direct'],
   ['C', 'Nouvelle organisation : menu à plat (Écrans, Planification, Médias, Playlists, Habillage, Paramètres) et onglets dans les pages'],
   ['R', 'Onglets : ascenseur parasite supprimé'],
+  ['R', 'Clics : filet de sécurité quand un bouton bouge pendant le clic'], ['R', 'Écrans et playlists bien séparés : on attribue une playlist à un écran'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
