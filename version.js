@@ -36,6 +36,7 @@ const EVENTS = [
   ['R', 'Réactivité : clics pris en compte immédiatement, enregistrement en arrière-plan, vignettes allégées'],
   ['F', 'Boutons Précédent / Suivant de navigation'], ['F', 'Média précédent dans le direct'],
   ['C', 'Nouvelle organisation : menu à plat (Écrans, Planification, Médias, Playlists, Habillage, Paramètres) et onglets dans les pages'],
+  ['R', 'Onglets : ascenseur parasite supprimé'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
