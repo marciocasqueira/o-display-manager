@@ -1,19 +1,31 @@
 // O Display Manager — numéro de version et historique.
-// Règle : catégories . sous-onglets . fonctionnalités . rectificatifs (chaque ajout : +1)
+// X.X.X.X = catégorie . sous-onglet . fonctionnalité . rectificatif
+// Chaque ajout fait +1 sur son chiffre et remet à zéro les chiffres suivants.
 'use strict';
-const HISTORY = {
-  categories: ['Diffusion', 'Écrans', 'Mes playlists', 'Bibliothèque', 'Habillage', 'Réglages'],
-  subtabs: ['En direct', 'Page d’un écran', 'Mes playlists', 'Nouvelle playlist', 'Tout', 'Vidéos', 'Photos', 'Liens YouTube', 'Effets', 'Filigrane',
-    'Emplacement des médias', 'Affichage', 'Connexion Microsoft', 'Connexions IA', 'Sauvegarde des données'],
-  features: ['Lecture en boucle des vidéos et photos', 'Modification de la liste sans couper l’écran', 'Programmation par dates', 'Programmation par jours de la semaine',
-    'Programmation par créneaux horaires', 'Filigrane', 'Photos animées (Ken Burns, zooms, glissements)', 'Effets artistiques', 'Commandes à distance (suivant, afficher maintenant)',
-    'Écran d’attente', 'Ajout automatique des fichiers copiés dans le dossier', 'Installation Windows (préparation / boutique)', 'Application web installable',
-    'Fonctionnement hors ligne', 'Plusieurs écrans', 'Détection des écrans branchés', 'Copie locale automatique', 'Aperçu en direct', 'Liens YouTube', 'Pause à distance',
-    'Thème clair / sombre', 'Playlists indépendantes des écrans', 'Glisser-déposer pour réordonner', 'Coupe des vidéos', 'Réglages de couleur et de lumière', 'Cadrage et miroir',
-    'Vitesse, son et fondus', 'Texte par-dessus', 'Accroches rédigées par l’IA', 'Filtres IA sur les photos', 'Export des photos retouchées', 'Versions retouchées non destructives',
-    '25 palettes claires et 25 sombres', 'Connexion Microsoft', 'Sauvegarde et restauration OneDrive', 'Clés IA (Anthropic, OpenAI)', 'Logos personnalisés', 'Logos fournis',
-    'Publication de l’icône sur GitHub', 'Numéro de version et historique'],
-  fixes: ['Lanceur Windows : apostrophe manquante', 'Installation : lancement sans fenêtre noire', 'Gestion et écran isolés l’un de l’autre', 'Espace en trop sous la zone d’import',
-    'Thème sombre : règle de style corrigée', 'Contraste des boutons et boutons désactivés', 'Refonte visuelle « Esprit Apple »'],
-};
-const VERSION = [HISTORY.categories, HISTORY.subtabs, HISTORY.features, HISTORY.fixes].map(a => a.length).join('.');
+// Historique chronologique : C = catégorie, S = sous-onglet, F = fonctionnalité, R = rectificatif
+const EVENTS = [
+  ['C', 'Catégorie Diffusion'], ['F', 'Lecture en boucle des vidéos et photos'], ['F', 'Modification de la liste sans couper l’écran'],
+  ['F', 'Programmation par dates'], ['F', 'Programmation par jours de la semaine'], ['F', 'Programmation par créneaux horaires'],
+  ['F', 'Effets artistiques'], ['F', 'Photos animées (Ken Burns, zooms, glissements)'], ['F', 'Commandes à distance (suivant, afficher maintenant)'], ['F', 'Écran d’attente'],
+  ['C', 'Catégorie Habillage'], ['S', 'Filigrane'], ['F', 'Filigrane sur les vidéos et photos'],
+  ['C', 'Catégorie Réglages'], ['R', 'Lanceur Windows : apostrophe manquante'],
+  ['F', 'Ajout automatique des fichiers copiés dans le dossier'], ['F', 'Installation Windows (préparation / boutique)'], ['R', 'Installation : lancement sans fenêtre noire'],
+  ['F', 'Application web installable'], ['F', 'Fonctionnement hors ligne'], ['R', 'Gestion et écran isolés l’un de l’autre'],
+  ['C', 'Catégorie Écrans'], ['S', 'Page d’un écran'], ['F', 'Plusieurs écrans'], ['F', 'Détection des écrans branchés'],
+  ['C', 'Catégorie Bibliothèque'], ['S', 'Tout'], ['F', 'Copie locale automatique'], ['S', 'En direct'], ['F', 'Aperçu en direct'],
+  ['S', 'Liens YouTube'], ['F', 'Diffusion des liens YouTube'],
+  ['R', 'Refonte visuelle « Esprit Apple »'], ['S', 'Vidéos'], ['S', 'Photos'], ['F', 'Pause à distance'], ['F', 'Thème clair / sombre'], ['F', 'Glisser-déposer pour réordonner'],
+  ['R', 'Espace en trop sous la zone d’import'], ['R', 'Thème sombre : règle de style corrigée'],
+  ['C', 'Catégorie Mes playlists'], ['S', 'Mes playlists'], ['S', 'Nouvelle playlist'], ['F', 'Playlists indépendantes des écrans'],
+  ['S', 'Effets'], ['F', 'Coupe des vidéos'], ['F', 'Réglages de couleur et de lumière'], ['F', 'Cadrage et miroir'], ['F', 'Vitesse, son et fondus'], ['F', 'Texte par-dessus'],
+  ['F', 'Accroches rédigées par l’IA'], ['F', 'Filtres IA sur les photos'], ['F', 'Export des photos retouchées'], ['F', 'Versions retouchées non destructives'],
+  ['S', 'Emplacement des médias'], ['S', 'Affichage'], ['F', '25 palettes claires et 25 sombres'], ['S', 'Connexion Microsoft'], ['F', 'Connexion Microsoft'],
+  ['S', 'Connexions IA'], ['F', 'Clés IA (Anthropic, OpenAI)'], ['S', 'Sauvegarde des données'], ['F', 'Sauvegarde et restauration OneDrive'],
+  ['R', 'Contraste des boutons et boutons désactivés'], ['F', 'Logos personnalisés'], ['F', 'Logos fournis'], ['F', 'Publication de l’icône sur GitHub'],
+  ['F', 'Numéro de version et historique'], ['R', 'Numérotation : remise à zéro des chiffres suivants'],
+];
+const HISTORY = (() => {
+  const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
+  return EVENTS.map(([t, label]) => { const i = idx[t]; v[i]++; for (let j = i + 1; j < 4; j++) v[j] = 0; return { type: t, label, version: v.join('.') }; });
+})();
+const VERSION = HISTORY[HISTORY.length - 1].version;

@@ -1039,9 +1039,9 @@ const Admin = (() => {
   $('#ver').textContent = 'v' + VERSION;
   $('#ver').onclick = () => {
     $('#verTitle').textContent = 'O Display Manager · version ' + VERSION;
-    const part = (t, list) => `<h3>${t} · ${list.length}</h3><ol>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
-    $('#verBody').innerHTML = `<p class="subt" style="margin:0">Numérotation : catégories . sous-onglets . fonctionnalités . rectificatifs</p>` +
-      part('Catégories', HISTORY.categories) + part('Sous-onglets', HISTORY.subtabs) + part('Fonctionnalités', HISTORY.features) + part('Rectificatifs', HISTORY.fixes);
+    const T = { C: 'Nouvelle catégorie', S: 'Nouveau sous-onglet', F: 'Nouvelle fonctionnalité', R: 'Rectificatif' };
+    $('#verBody').innerHTML = `<p class="subt" style="margin:0">Catégorie . sous-onglet . fonctionnalité . rectificatif. Chaque ajout fait +1 et remet à zéro les chiffres suivants.</p>
+      <div style="display:flex;flex-direction:column;gap:2px;margin-top:8px">${HISTORY.slice().reverse().map(h => `<div style="display:grid;grid-template-columns:78px 150px 1fr;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)"><b style="font-variant-numeric:tabular-nums">${h.version}</b><span style="color:var(--sub)">${T[h.type]}</span><span>${esc(h.label)}</span></div>`).join('')}</div>`;
     $('#verDlg').showModal();
   };
   async function init() {
