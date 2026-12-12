@@ -389,6 +389,12 @@
 .ip .sw2.on{background:var(--green)}.ip .sw2.on::after{left:18px}
 .ip.dis .nm,.ip.dis .dd,.ip.dis .tm{opacity:.45}
 @media (max-width:1100px){.ip{grid-template-columns:22px 64px 1fr auto}.ip .tm{grid-column:3/-1}}
+
+/* Réactivité : retour visuel immédiat au clic, pas d'attente du « double appui » */
+button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.btn, .chip, .nav, .cathead, .glass, .iconbtn, .themesw button { transition: transform .08s ease, background-color .12s ease; }
+.btn:active, .chip:active, .nav:active, .cathead:active, .glass:active, .iconbtn:active, .themesw button:active { transform: scale(.96); }
+.card:active .art { transform: scale(.98); }
 </style>
 </head>
 <body>

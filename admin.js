@@ -27,7 +27,20 @@ const Admin = (() => {
     if (thumbs.has(name)) return thumbs.get(name);
     try { const u = URL.createObjectURL(await libFile(name)); thumbs.set(name, u); return u; } catch { return ''; }
   }
-  async function save(msg) { try { await writeConfig(); render(); if (msg) toast(msg); Cache.run(); } catch (e) { toast('Enregistrement impossible : ' + e.message); } }
+  // Enregistrement : l'interface se met à jour tout de suite, l'écriture sur le disque (ou le NAS) suit en arrière-plan.
+  // Les écritures sont mises en file et regroupées : plusieurs clics rapides = une seule écriture.
+  let writing = null, writeAgain = false;
+  function flushConfig() {
+    if (writing) { writeAgain = true; return writing; }
+    writing = (async () => { try { do { writeAgain = false; await writeConfig(); } while (writeAgain); } finally { writing = null; } })();
+    return writing;
+  }
+  async function save(msg) {
+    render(); if (msg) toast(msg);
+    try { await flushConfig(); Cache.run(); } catch (e) { toast('Enregistrement impossible : ' + e.message); }
+  }
+  // Ne remplace le contenu que s'il a changé (sinon un bouton peut disparaître entre l'appui et le relâchement du clic)
+  function setHtml(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } return el; }
 
   // Vignette d'un élément (avec ses retouches)
   function fillArt(el) {
@@ -35,18 +48,44 @@ const Admin = (() => {
     const filter = [flatFilter(el.dataset.filter || 'none'), editsFilter(l.edits, true, .2)].filter(Boolean).join(' ');
     const tf = editsTransform(l.edits);
     if (l.type === 'youtube') { const i = document.createElement('img'); i.src = ytThumb(l.youtubeId); i.alt = ''; i.style.filter = filter; i.style.transform = tf; el.prepend(i); return; }
-    thumbUrl(l.file).then(url => {
-      if (!url) return;
-      const m = document.createElement(l.type === 'video' ? 'video' : 'img');
-      if (l.type === 'video') {
-        m.muted = true; m.preload = 'metadata'; m.src = url + '#t=' + ((l.edits && l.edits.trimStart) || 1);
-        if (!el.dataset.nobadge) m.addEventListener('loadedmetadata', () => {
-          if (el.querySelector('.badge') || !m.duration || !isFinite(m.duration)) return;
-          const e = l.edits, d = e ? ((e.trimEnd || m.duration) - e.trimStart) / (e.speed || 1) : m.duration;
-          const b = document.createElement('span'); b.className = 'badge'; b.textContent = fmtTime(d); el.appendChild(b);
-        });
-      } else { m.src = url; m.alt = ''; }
+    posterOf(l).then(p => {
+      if (!p) return;
+      const m = document.createElement('img'); m.src = p.url; m.alt = ''; m.decoding = 'async';
       m.style.filter = filter; m.style.transform = tf; el.prepend(m);
+      if (l.type === 'video' && p.dur && !el.dataset.nobadge && !el.querySelector('.badge')) {
+        const e = l.edits, d = e ? ((e.trimEnd || p.dur) - e.trimStart) / (e.speed || 1) : p.dur;
+        const bd = document.createElement('span'); bd.className = 'badge'; bd.textContent = fmtTime(d); el.appendChild(bd);
+      }
+    });
+  }
+  // Petites images d'aperçu (≈480 px), calculées une seule fois : bien plus léger que de décoder
+  // des photos 4K ou d'ouvrir chaque vidéo à chaque affichage d'une page.
+  const posters = new Map(); let posterBusy = 0; const posterQueue = [];
+  function posterOf(l) {
+    const t = (l.edits && l.edits.trimStart) || 1, key = l.file + '|' + (l.type === 'video' ? t : '');
+    if (!posters.has(key)) posters.set(key, new Promise(res => { posterQueue.push(() => makePoster(l, t).then(res, () => res(null))); pumpPosters(); }));
+    return posters.get(key);
+  }
+  function pumpPosters() {
+    while (posterBusy < 2 && posterQueue.length) { posterBusy++; posterQueue.shift()().finally(() => { posterBusy--; pumpPosters(); }); }
+  }
+  const toBlobUrl = c => new Promise(r => c.toBlob(b => r(b ? URL.createObjectURL(b) : ''), 'image/jpeg', 0.82));
+  async function makePoster(l, t) {
+    const W = 480;
+    if (l.type === 'image') {
+      const f = await libFile(l.file);
+      try { const bmp = await createImageBitmap(f); const k = Math.min(1, W / bmp.width), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close(); return { url: await toBlobUrl(c) }; }
+      catch { return { url: await thumbUrl(l.file) }; }
+    }
+    const url = await thumbUrl(l.file); if (!url) return null;
+    return new Promise(res => {
+      const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true;
+      let done = false; const end = r => { if (done) return; done = true; v.removeAttribute('src'); v.load(); res(r); };
+      setTimeout(() => end({ url: '' }), 15000);
+      v.onloadedmetadata = () => { v.currentTime = Math.min(t, Math.max(0, (v.duration || 2) - 0.1)); };
+      v.onseeked = async () => { try { const k = Math.min(1, W / v.videoWidth), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k) || W; c.height = Math.round(v.videoHeight * k) || 270; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); end({ url: await toBlobUrl(c), dur: v.duration }); } catch { end({ url: '', dur: v.duration }); } };
+      v.onerror = () => end(null);
+      v.src = url;
     });
   }
   const fillAll = root => root.querySelectorAll('.art[data-ref], .mosaic > div[data-ref]').forEach(fillArt);
@@ -107,7 +146,7 @@ const Admin = (() => {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderThemeSw());
   function renderSide() {
     renderBrand(); renderThemeSw();
-    $('#sideScreens').innerHTML = state.screens.map(s => `<button class="nav ${view.type === 'screen' && view.id === s.id ? 'on' : ''}" data-view="screen" data-id="${esc(s.id)}">${ICON.tv}${esc(s.name)}${liveOf(s.id) ? '<span class="ldot" title="En diffusion"></span>' : ''}</button>`).join('');
+    setHtml($('#sideScreens'), state.screens.map(s => `<button class="nav ${view.type === 'screen' && view.id === s.id ? 'on' : ''}" data-view="screen" data-id="${esc(s.id)}">${ICON.tv}${esc(s.name)}${liveOf(s.id) ? '<span class="ldot" title="En diffusion"></span>' : ''}</button>`).join(''));
     document.querySelectorAll('.side .nav[data-view]').forEach(b => {
       if (b.dataset.view === 'screen') return;
       const v = b.dataset.view;
@@ -115,7 +154,7 @@ const Admin = (() => {
     });
     const nLive = state.screens.filter(s => liveOf(s.id)).length;
     const cc = { diffusion: nLive || '', ecrans: state.screens.length, bibliotheque: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
-    document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; el.textContent = cc[k]; el.classList.toggle('live', k === 'diffusion' && nLive > 0); el.title = k === 'diffusion' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
+    document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; if (el.textContent !== String(cc[k])) el.textContent = cc[k]; el.classList.toggle('live', k === 'diffusion' && nLive > 0); el.title = k === 'diffusion' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
   }
   $('#addScreen').onclick = () => {
     const n = state.screens.length + 1;
@@ -134,17 +173,27 @@ const Admin = (() => {
   $('#plsNew').onclick = newPlaylist;
 
   // ---------- Héros (ce qui passe en ce moment) ----------
-  function heroHtml(sc, small) {
+  function heroHtml(sc, small, dyn = true) {
     const l = liveOf(sc.id), it = l && l.info.item;
     if (!l) return `<div class="hero ${small ? 'sm' : ''}"><div class="empty"><b>${esc(sc.name)} est fermé</b><span>L’écran ne diffuse pas en ce moment.</span><button class="btn primary" data-open="${esc(sc.id)}">Ouvrir l’écran</button></div></div>`;
     const img = it && it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url;
     const info = l.info, pct = info.progress != null ? Math.round(info.progress * 100) : null;
     const meta = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : 'Rien n’est programmé en ce moment';
-    return `<div class="hero ${small ? 'sm' : ''}">${img ? `<img class="shot" src="${img}" alt="">` : ''}<div class="shade"></div>
+    return `<div class="hero ${small ? 'sm' : ''}">${img ? `<img class="shot" src="${dyn ? img : ''}" alt="">` : ''}<div class="shade"></div>
       <div class="pill ${info.paused ? 'paused' : ''}"><i></i>${info.paused ? 'En pause' : 'En direct'}${small ? ' · ' + esc(sc.name) : ''}</div>
-      <div class="cap"><div class="t"><b>${esc(it ? it.name : 'Écran d’attente')}</b><span>${esc(meta)}</span>${pct != null ? `<div class="prog"><i style="width:${pct}%"></i></div>` : ''}</div>
+      <div class="cap"><div class="t"><b>${esc(it ? it.name : 'Écran d’attente')}</b><span>${dyn ? esc(meta) : ''}</span>${pct != null ? `<div class="prog"><i style="width:${dyn ? pct : 0}%"></i></div>` : ''}</div>
       ${it ? `<button class="glass" data-cmd="pause" data-sc="${esc(sc.id)}" aria-label="${info.paused ? 'Reprendre' : 'Pause'}">${info.paused ? ICON.play : ICON.pause}</button>` : ''}
       <button class="glass" data-cmd="next" data-sc="${esc(sc.id)}" aria-label="Élément suivant">${ICON.next}</button></div></div>`;
+  }
+  // Met à jour un « héros » sans recréer ses boutons : seules l'image, la durée et la barre bougent chaque seconde
+  function patchHero(box, sc, small) {
+    const key = heroHtml(sc, small, false);
+    if (box._key !== key) { box._key = key; box.innerHTML = heroHtml(sc, small); return; }
+    const l = liveOf(sc.id); if (!l) return;
+    const it = l.info.item, info = l.info, img = it && it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url;
+    const shot = box.querySelector('.shot'); if (shot && img && shot.getAttribute('src') !== img) shot.src = img;
+    const sp = box.querySelector('.cap .t span'); if (sp) sp.textContent = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : 'Rien n’est programmé en ce moment';
+    const pr = box.querySelector('.prog i'); if (pr && info.progress != null) pr.style.width = Math.round(info.progress * 100) + '%';
   }
   document.addEventListener('click', e => {
     if ($('#app').hidden) return;
@@ -156,8 +205,9 @@ const Admin = (() => {
   function renderLive() {
     const n = state.screens.filter(s => liveOf(s.id)).length;
     $('#liveSub').textContent = n ? `${n} écran${n > 1 ? 's' : ''} sur ${state.screens.length} en diffusion` : 'Aucun écran ouvert pour le moment';
-    $('#liveGrid').innerHTML = state.screens.map(sc => { const p = playlistOf(sc); return `<div style="display:flex;flex-direction:column;gap:10px">${heroHtml(sc, true)}
-      <div class="between"><button class="link" data-view-screen="${esc(sc.id)}" style="color:var(--ink);font-weight:600;font-size:15px">${esc(sc.name)} ›</button><span class="subt" style="margin:0">${p ? 'Playlist « ' + esc(p.name) + ' »' : 'Aucune playlist'}</span></div></div>`; }).join('');
+    setHtml($('#liveGrid'), state.screens.map(sc => { const p = activePlaylist(sc); return `<div style="display:flex;flex-direction:column;gap:10px"><div data-hero="${esc(sc.id)}"></div>
+      <div class="between"><button class="link" data-view-screen="${esc(sc.id)}" style="color:var(--ink);font-weight:600;font-size:15px">${esc(sc.name)} ›</button><span class="subt" style="margin:0">${p ? 'Playlist « ' + esc(p.name) + ' »' : 'Aucune playlist'}</span></div></div>`; }).join(''));
+    state.screens.forEach(sc => { const b = $('#liveGrid').querySelector(`[data-hero="${CSS.escape(sc.id)}"]`); if (b) patchHero(b, sc, true); });
   }
   $('#liveGrid').addEventListener('click', e => { const b = e.target.closest('[data-view-screen]'); if (b) go({ type: 'screen', id: b.dataset.viewScreen }); });
   $('#openAll').onclick = () => { let blocked = false; state.screens.forEach(s => { if (!liveOf(s.id) && !openScreen(s.id)) blocked = true; }); if (blocked) toast('Fenêtre bloquée : autorise les pop-up pour ce site'); };
@@ -170,7 +220,7 @@ const Admin = (() => {
     $('#scTitle').textContent = sc.name;
     const key = lsGet('odm-display-' + sc.id), d = key && displays.find(x => displayKey(x) === key);
     $('#scSub').textContent = [d ? displayName(d) : key ? key.split('@')[0] : 'Écran principal', cache ? (Cache.status.copying ? 'copie locale en cours' : 'copie locale à jour') : null].filter(Boolean).join(' · ');
-    $('#scHero').innerHTML = heroHtml(sc, false);
+    patchHero($('#scHero'), sc, false);
     $('#scPlaylists').innerHTML = state.playlists.map(p => `<button class="chip ${sc.playlistId === p.id ? 'on' : ''}" data-pick-pl="${esc(p.id)}">${sc.playlistId === p.id ? '✓ ' : ''}${esc(p.name)}</button>`).join('') + '<button class="chip" id="scNewPl">＋ Nouvelle playlist</button>';
     const p = activePlaylist(sc), nsl = (sc.slots || []).length, asl = activeSlot(sc);
     $('#scEditPl').hidden = !p;
@@ -1237,7 +1287,7 @@ const Admin = (() => {
     if (!state || $('#app').hidden) return;
     renderSide();
     if (view.type === 'live') renderLive();
-    else if (view.type === 'screen') { const sc = curScreen(); $('#scHero').innerHTML = heroHtml(sc, false); }
+    else if (view.type === 'screen') { const sc = curScreen(); if (sc) patchHero($('#scHero'), sc, false); }
   }
   function setLive(info, blob) {
     const old = live.get(info.screen);
@@ -1245,6 +1295,7 @@ const Admin = (() => {
     else live.set(info.screen, { info, url: old ? old.url : '' });
   }
   async function pollRemoteLive() {
+    let changed = false;
     try {
       const d = await lib.getDirectoryHandle(LIVE_DIR);
       for (const sc of state.screens) {
@@ -1254,11 +1305,11 @@ const Admin = (() => {
           const info = JSON.parse(await (await (await d.getFileHandle(sc.id + '.json')).getFile()).text());
           if (mine && mine.info.at >= info.at) continue;
           let blob = null; try { blob = await (await d.getFileHandle(sc.id + '.jpg')).getFile(); } catch {}
-          setLive(info, blob);
+          setLive(info, blob); changed = true;
         } catch {}
       }
     } catch {}
-    refreshLive();
+    if (changed) refreshLive();
   }
   let lastLive = 0;
   bus.addEventListener('message', e => {

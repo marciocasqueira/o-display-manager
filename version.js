@@ -33,6 +33,7 @@ const EVENTS = [
   ['R', 'Menu latéral redessiné : sobre, sans aplats de couleur'],
   ['S', 'Écran d’attente'], ['S', 'Réglages de diffusion'],
   ['R', 'Écran d’attente : logo centré quand il n’y a pas de texte'],
+  ['R', 'Réactivité : clics pris en compte immédiatement, enregistrement en arrière-plan, vignettes allégées'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
