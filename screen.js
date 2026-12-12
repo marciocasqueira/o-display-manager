@@ -220,7 +220,7 @@ const Screen = (() => {
       }
     } else if (!item) {
       ctx.fillStyle = '#FFFFFF'; ctx.font = '600 34px Inter, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(s.fallbackText || 'Bienvenue', W / 2, H / 2 + 14);
+      ctx.fillText(s.fallbackText || '', W / 2, H / 2 + 14);
     }
     return item;
   }

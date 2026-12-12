@@ -175,23 +175,25 @@ const FIT_LABELS = { contain: 'Ajuster', cover: 'Remplir', fill: 'Étirer', cent
 function paintFallback(el, s, url, unit = 'vw') {
   const fb = s.fallback || DEFAULT_SETTINGS.fallback;
   el.innerHTML = ''; el.style.background = fb.bg;
+  // Sans texte à afficher (désactivé ou champs vides), l'image est centrée comme si le texte n'existait pas
+  const title = String(s.fallbackText || '').trim(), store = String(s.storeName || '').trim(), hasText = !!(fb.showText && (title || store));
   if (url) {
     const d = document.createElement('div'), sz = Math.max(2, fb.size);
     d.style.cssText = `position:absolute;inset:0;background-image:url("${url}");background-position:center;background-repeat:no-repeat`;
     d.style.backgroundSize = { contain: 'contain', cover: 'cover', fill: '100% 100%', center: 'contain', tile: `${sz / 2.5}% auto` }[fb.fit] || 'contain';
     if (fb.fit === 'tile') d.style.backgroundRepeat = 'repeat';
     if (fb.fit === 'contain' || fb.fit === 'center') {
-      const txt = fb.showText && fb.textPos !== 'center', side = fb.fit === 'center' ? (100 - sz) / 2 : 6;
+      const txt = hasText && fb.textPos !== 'center', side = fb.fit === 'center' ? (100 - sz) / 2 : 6;
       d.style.inset = `${txt && fb.textPos === 'top' ? 24 : 7}% ${side}% ${txt && fb.textPos === 'bottom' ? 24 : 7}% ${side}%`;
     }
     el.appendChild(d);
   }
-  if (fb.showText && (s.fallbackText || s.storeName)) {
+  if (hasText) {
     const t = document.createElement('div');
     const pos = !url || fb.textPos === 'center' ? 'top:50%;transform:translateY(-50%)' : fb.textPos === 'top' ? 'top:6%' : 'bottom:6%';
     t.style.cssText = `position:absolute;left:5%;right:5%;${pos};text-align:center;color:${fb.textColor};font-family:Inter,-apple-system,sans-serif`;
-    const h = document.createElement('div'); h.textContent = s.fallbackText || ''; h.style.cssText = `font-weight:700;font-size:${url ? 4.5 : 6}${unit};letter-spacing:-.02em;line-height:1.1`;
-    const p = document.createElement('div'); p.textContent = s.storeName || ''; p.style.cssText = `font-weight:500;font-size:${url ? 1.4 : 1.6}${unit};opacity:.7;margin-top:.6em`;
+    const h = document.createElement('div'); h.textContent = title; h.style.cssText = `font-weight:700;font-size:${url ? 4.5 : 6}${unit};letter-spacing:-.02em;line-height:1.1`;
+    const p = document.createElement('div'); p.textContent = store; p.style.cssText = `font-weight:500;font-size:${url ? 1.4 : 1.6}${unit};opacity:.7;margin-top:.6em`;
     if (h.textContent) t.appendChild(h); if (p.textContent) t.appendChild(p);
     el.appendChild(t);
   }
