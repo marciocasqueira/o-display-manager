@@ -139,6 +139,13 @@ const Admin = (() => {
   });
   $('#navBack').onclick = () => { if (navPos > 0) history.back(); };
   $('#navFwd').onclick = () => { if (navPos < navMax) history.forward(); };
+  // Dans une fenêtre de dialogue, Entrée dans un champ = « Enregistrer » (et non le ✕ de fermeture, premier bouton du formulaire)
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    const f = e.target.closest('dialog form'); if (!f || !e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), select')) return;
+    const ok = f.querySelector('button[value=save], button[value=ok], button.primary[value]'); if (!ok) return;
+    e.preventDefault(); ok.click();
+  });
   // Filet de sécurité pour les clics : si le bouton a bougé ou a été redessiné entre l'appui et le relâchement,
   // le navigateur n'envoie pas de « click ». On le renvoie nous-mêmes, une seule fois.
   (() => {
