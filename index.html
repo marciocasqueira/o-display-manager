@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@600;700&family=Playfair+Display:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #FFFFFF; --side: #F5F5F7; --line: #E5E5EA; --ink: #1D1D1F; --sub: #6E6E73; --faint: #8E8E93;
@@ -39,12 +39,17 @@
   .brand .glyph { width: 28px; height: 28px; border-radius: 7px; background: var(--ink); display: flex; align-items: center; justify-content: center; }
   .brand .glyph path { fill: var(--side); }
   .brand.img { padding: 0 4px 12px; display: block; }
+  .brand.img svg { display: block; width: 100%; height: auto; max-height: 140px; }
   .brand.img img { display: block; width: 100%; height: auto; max-height: 140px; object-fit: contain; border-radius: 10px; }
   .brand.img.boxed img { background: var(--bg); padding: 10px; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   .logoslot { width: 220px; height: 84px; border-radius: 10px; background: var(--bg); border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; color: var(--faint); font-size: 12px; }
   .logoslot.dark { background: #111; border-color: #333; }
   .logoslot.sq { width: 64px; height: 64px; }
-  .logoslot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .logoslot img, .logoslot svg { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .logopick { display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 16px 14px; }
+  .logopick button { width: 96px; height: 64px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .logopick button svg { max-width: 100%; max-height: 100%; }
+  .logopick button.on { box-shadow: 0 0 0 3px var(--blue); border-color: transparent; }
   .sec { font-size: 11px; font-weight: 600; color: var(--faint); padding: 0 10px; margin: 16px 0 4px; letter-spacing: .2px; }
   .nav { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: 14px; font-weight: 500; cursor: pointer; min-height: 34px; }
   .nav:hover { background: color-mix(in srgb, var(--sel) 60%, transparent); }
@@ -533,6 +538,7 @@
 
 <script src="schedule.js"></script>
 <script src="palettes.js"></script>
+<script src="logos.js"></script>
 <script src="core.js"></script>
 <script src="connect.js"></script>
 <script src="screen.js"></script>

@@ -70,13 +70,16 @@ const Admin = (() => {
     const file = (dark && b.logoLargeDark) || b.logoLarge, key = file + '|' + b.bannerBg;
     if (key !== brandKey) {
       brandKey = key; const el = $('#brand');
-      const url = file ? await thumbUrl(file) : '';
-      if (url) { el.className = 'brand img' + (b.bannerBg === 'card' ? ' boxed' : ''); el.innerHTML = `<img src="${url}" alt="${esc(state.settings.storeName || 'Logo')}">`; }
+      const bi = LOGOS.isBuiltin(file) && LOGOS.get('large', file);
+      const url = !bi && file ? await thumbUrl(file) : '';
+      if (bi) { el.className = 'brand img' + (b.bannerBg === 'card' ? ' boxed' : ''); el.innerHTML = bi.svg(); el.firstElementChild.setAttribute('role', 'img'); el.firstElementChild.setAttribute('aria-label', 'O Display Manager'); }
+      else if (url) { el.className = 'brand img' + (b.bannerBg === 'card' ? ' boxed' : ''); el.innerHTML = `<img src="${url}" alt="${esc(state.settings.storeName || 'Logo')}">`; }
       else { el.className = 'brand'; el.innerHTML = '<span class="glyph"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z"></path></svg></span>O Display'; }
     }
     if (b.logoSmall !== favKey) {
       favKey = b.logoSmall;
-      const url = b.logoSmall ? await thumbUrl(b.logoSmall) : '';
+      const sb = LOGOS.isBuiltin(b.logoSmall) && LOGOS.get('small', b.logoSmall);
+      const url = sb ? LOGOS.dataUrl(sb.svg()) : b.logoSmall ? await thumbUrl(b.logoSmall) : '';
       document.querySelectorAll('link[rel=icon], link[rel=apple-touch-icon]').forEach(l => { if (!l.dataset.orig) l.dataset.orig = l.getAttribute('href'); l.setAttribute('href', url || l.dataset.orig); if (url) l.removeAttribute('type'); });
     }
   }
@@ -565,7 +568,6 @@ const Admin = (() => {
             </div></details>
             <details class="tool"><summary>Filtres IA</summary><div class="in">
               ${isImg ? `<div class="subt" style="margin:0">Crée une nouvelle photo transformée par l’IA, à partir de la photo retouchée.</div>
-                <label class="field">Service<select id="fxAiProv"><option value="openai">OpenAI</option><option value="stability">Stability AI</option></select></label>
                 <div class="chips">${AI.STYLES.map(s => `<button type="button" class="chip" data-ai-style="${s.id}">${s.name}</button>`).join('')}</div>
                 <label class="field">Ou décris l’effet voulu<input id="fxAiPrompt" placeholder="Ex. : ambiance chaleureuse de boulangerie au petit matin"></label>
                 <button type="button" class="btn primary" id="fxAiGo">Appliquer l’effet IA</button>
@@ -690,7 +692,7 @@ const Admin = (() => {
       await syncLibrary(); const it = state.library.find(l => l.file === nm); return it;
     }
     async function aiPhoto(prompt, label) {
-      const prov = $('#fxAiProv').value, st = $('#fxAiStatus');
+      const prov = 'openai', st = $('#fxAiStatus');
       if (!AI.ready(prov)) return toast('Ajoute d’abord ta clé ' + AI.PROVIDERS[prov].name + ' dans Réglages › Connexions IA');
       st.textContent = 'Envoi de la photo à ' + AI.PROVIDERS[prov].name + '… (environ 20 à 60 s)';
       try {
@@ -771,14 +773,28 @@ const Admin = (() => {
       const mode = lsGet('odm-theme') || 'auto', pl = lsGet('odm-pal-light') || PALETTES.light[0].id, pd = lsGet('odm-pal-dark') || PALETTES.dark[0].id, s = state.settings;
       const br = s.branding;
       const slot = (k, cls = '') => `<div class="logoslot ${cls}" data-slot="${k}">${br[k] ? '' : 'Aucun'}</div>`;
-      const logoBtns = k => `<label class="btn">Choisir…<input type="file" accept="image/*" hidden data-logo="${k}"></label>${br[k] ? `<button class="btn danger" data-logo-del="${k}">Retirer</button>` : ''}`;
+      const logoBtns = k => `<label class="btn">Importer…<input type="file" accept="image/*" hidden data-logo="${k}"></label>${br[k] ? `<button class="btn danger" data-logo-del="${k}">Retirer</button>` : ''}`;
+      const picks = (k, kind) => `<div class="logopick">${Object.entries(kind === 'small' ? LOGOS.small : LOGOS.large).map(([id, L]) => `<button type="button" class="${br[k] === 'builtin:' + id ? 'on' : ''}" data-builtin="${k}:${id}" title="${esc(L.name)}" aria-label="Logo fourni : ${esc(L.name)}">${L.svg()}</button>`).join('')}</div>`;
+      const gh = GH.conf();
       body().innerHTML = `${h2('Thème')}<div class="group">${line('Apparence', 'Propre à cet ordinateur', `<div class="seg" id="themeSeg">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, n]) => `<button data-theme-set="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>`)}</div>
         ${h2('Logos')}<div class="group">
-          ${line('Grand logo', 'Affiché sur toute la largeur du menu de gauche. Format large conseillé (PNG transparent).', slot('logoLarge') + logoBtns('logoLarge'))}
+          ${line('Grand logo', 'Affiché sur toute la largeur du menu de gauche. Choisis un logo fourni ou importe le tien (PNG transparent conseillé).', slot('logoLarge') + logoBtns('logoLarge'))}
+          ${picks('logoLarge', 'large')}
           ${line('Grand logo pour le thème sombre', 'Facultatif : une version claire de ton logo, utilisée en thème sombre.', slot('logoLargeDark', 'dark') + logoBtns('logoLargeDark'))}
+          ${picks('logoLargeDark', 'large')}
           ${line('Fond du grand logo', '', `<select id="bannerBg" aria-label="Fond du grand logo"><option value="none" ${br.bannerBg !== 'card' ? 'selected' : ''}>Transparent</option><option value="card" ${br.bannerBg === 'card' ? 'selected' : ''}>Carte arrondie</option></select>`)}
           ${line('Petit logo', 'Icône de l’onglet du navigateur et de la fenêtre. Format carré conseillé, 512 × 512 px.', slot('logoSmall', 'sq') + logoBtns('logoSmall'))}
-          ${line('Icône du menu Démarrer', 'Elle vient des fichiers publiés de l’application : génère-les ici à partir du petit logo, puis envoie-les pour publication.', `<button class="btn" id="genIcons" ${br.logoSmall ? '' : 'disabled'}>Générer les icônes</button>`)}
+          ${picks('logoSmall', 'small')}
+        </div>
+        ${h2('Icône du menu Démarrer')}
+        <div class="note">L’icône de l’application installée (menu Démarrer, barre des tâches, bureau) vient des fichiers publiés sur GitHub. L’application peut les publier elle-même à partir du <b>petit logo</b>. Il faut, une seule fois, un jeton d’accès GitHub :
+          <ol><li>Va sur <b>github.com › Settings › Developer settings › Personal access tokens › Fine-grained tokens</b> › <b>Generate new token</b>.</li>
+          <li>Repository access : <b>Only select repositories</b> › <b>${esc(gh.repo.split('/')[1] || '')}</b>.</li>
+          <li>Permissions › Repository permissions › <b>Contents : Read and write</b>. Génère et copie le jeton.</li></ol></div>
+        <div class="group">
+          ${line('Dépôt GitHub', 'Celui qui héberge l’application', `<input id="ghRepo" value="${esc(gh.repo)}" aria-label="Dépôt GitHub">`)}
+          ${line('Jeton d’accès', gh.token ? 'Enregistré sur cet ordinateur' : 'Non renseigné', `<input type="password" id="ghToken" value="${esc(gh.token)}" placeholder="github_pat_…" autocomplete="off" aria-label="Jeton GitHub">`)}
+          ${line('Publier l’icône', '<span id="ghStatus">Prise en compte par Windows sous quelques heures à un jour (ou en réinstallant l’application).</span>', `<button class="btn" id="genIcons" ${br.logoSmall ? '' : 'disabled'}>Télécharger</button><button class="btn primary" id="pubIcons" ${br.logoSmall ? '' : 'disabled'}>Publier</button>`)}
         </div>
         ${h2('Palette du thème clair')}<div class="pals">${PALETTES.light.map(p => palCard(p, p.id === pl, 'light')).join('')}</div>
         ${h2('Palette du thème sombre')}<div class="pals">${PALETTES.dark.map(p => palCard(p, p.id === pd, 'dark')).join('')}</div>
@@ -795,7 +811,7 @@ const Admin = (() => {
           ${line('Écrans branchés', displays.length ? esc(displays.map(displayName).join(' — ')) : 'Pour choisir sur quel écran s’affiche chaque playlist', '<button class="btn" id="detect">Détecter</button>')}
           ${deferred ? line('Installer l’application', 'Une icône sur le bureau, une fenêtre à part', '<button class="btn primary" id="installBtn">Installer</button>') : ''}
         </div>`;
-      body().querySelectorAll('[data-slot]').forEach(async el => { const f = br[el.dataset.slot]; if (!f) return; const u = await thumbUrl(f); if (u) el.innerHTML = `<img src="${u}" alt="">`; });
+      body().querySelectorAll('[data-slot]').forEach(async el => { const f = br[el.dataset.slot]; if (!f) return; const L = LOGOS.isBuiltin(f) && LOGOS.get(el.dataset.slot === 'logoSmall' ? 'small' : 'large', f); if (L) { el.innerHTML = L.svg(); return; } const u = await thumbUrl(f); if (u) el.innerHTML = `<img src="${u}" alt="">`; });
     }
     // --- Connexion Microsoft
     async function ms() {
@@ -863,7 +879,7 @@ const Admin = (() => {
         try {
           await copyIn(f, name);
           const old = state.settings.branding[k]; state.settings.branding[k] = name;
-          if (old) { try { await lib.removeEntry(old); } catch {} }
+          if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} }
           brandKey = null; favKey = null; await save('Logo enregistré');
         } catch { toast('Copie du logo impossible'); }
         return;
@@ -875,8 +891,10 @@ const Admin = (() => {
     body().addEventListener('click', async e => {
       const t = e.target.closest('button, a'); if (!t) return;
       const th = t.dataset.themeSet; if (th) { lsSet('odm-theme', th === 'auto' ? null : th); Appearance.apply(); brandKey = null; return Admin_render(); }
-      if (t.dataset.logoDel) { const k = t.dataset.logoDel, old = state.settings.branding[k]; state.settings.branding[k] = ''; if (old) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo retiré'); }
-      if (t.id === 'genIcons') return genIcons();
+      if (t.dataset.logoDel) { const k = t.dataset.logoDel, old = state.settings.branding[k]; state.settings.branding[k] = ''; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo retiré'); }
+      if (t.dataset.builtin) { const [k, id] = t.dataset.builtin.split(':'), old = state.settings.branding[k]; state.settings.branding[k] = 'builtin:' + id; if (old && !LOGOS.isBuiltin(old)) { try { await lib.removeEntry(old); } catch {} } brandKey = null; favKey = null; return save('Logo choisi'); }
+      if (t.id === 'genIcons') return genIcons(false);
+      if (t.id === 'pubIcons') { GH.setConf({ repo: $('#ghRepo').value.trim(), token: $('#ghToken').value.trim() }); return genIcons(true); }
       const pal = t.dataset.pal; if (pal) { const [w, id] = pal.split(':'); lsSet(w === 'light' ? 'odm-pal-light' : 'odm-pal-dark', id); if ((lsGet('odm-theme') || 'auto') !== (w === 'light' ? 'light' : 'dark')) { const dark = w === 'dark'; if (Appearance.apply().dark !== dark) toast('Palette enregistrée · elle s’appliquera en thème ' + (dark ? 'sombre' : 'clair')); } Appearance.apply(); brandKey = null; return Admin_render(); }
       switch (t.id) {
         case 'changeFolder': return pick();
@@ -906,8 +924,12 @@ const Admin = (() => {
       }
     });
     // Icônes de l'application (menu Démarrer, barre des tâches) à partir du petit logo
-    async function genIcons() {
-      const f = await libFile(state.settings.branding.logoSmall); const bmp = await createImageBitmap(f);
+    async function logoBitmap(v) {
+      if (LOGOS.isBuiltin(v)) { const L = LOGOS.get('small', v); const img = new Image(); img.src = LOGOS.dataUrl(L.svg().replace('<svg ', '<svg width="1024" height="1024" ')); await img.decode(); return img; }
+      return createImageBitmap(await libFile(v));
+    }
+    async function genIcons(publish) {
+      const bmp = await logoBitmap(state.settings.branding.logoSmall);
       const make = (size, pad, bg) => new Promise(r => {
         const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d');
         if (bg) { x.fillStyle = bg; x.fillRect(0, 0, size, size); }
@@ -916,8 +938,14 @@ const Admin = (() => {
         c.toBlob(r, 'image/png');
       });
       const files = [['icon-512.png', await make(512, .04)], ['icon-192.png', await make(192, .04)], ['icon-maskable-512.png', await make(512, .14, '#FFFFFF')], ['apple-touch-icon.png', await make(180, .08, '#FFFFFF')]];
+      if (publish) {
+        const st = $('#ghStatus');
+        try { await GH.test(); await GH.publishIcons(files, m => { if (st) st.textContent = m; }); if (st) st.textContent = '✓ Icône publiée. GitHub met le site à jour en 1 à 2 minutes ; Windows l’affichera sous quelques heures à un jour.'; toast('Icône publiée sur GitHub'); }
+        catch (e) { if (st) st.textContent = '⚠ ' + e.message; toast('Publication impossible : ' + e.message); }
+        return;
+      }
       for (const [n, b] of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; document.body.appendChild(a); a.click(); a.remove(); await new Promise(z => setTimeout(z, 400)); }
-      toast('4 icônes téléchargées · envoie-les pour les publier dans l’application');
+      toast('4 icônes téléchargées');
     }
     return { render };
   })();

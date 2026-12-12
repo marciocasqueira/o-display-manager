@@ -139,9 +139,8 @@ const Backup = (() => {
 // ---------------------------------------------------------------------
 const AI = (() => {
   const PROVIDERS = {
-    openai: { name: 'OpenAI', use: 'Retouche de photos par IA, textes', model: 'gpt-image-1', keyUrl: 'https://platform.openai.com/api-keys' },
-    stability: { name: 'Stability AI', use: 'Retouche de photos par IA', model: 'sd3.5-large', keyUrl: 'https://platform.stability.ai/account/keys' },
-    anthropic: { name: 'Anthropic (Claude)', use: 'Rédaction des textes promotionnels', model: 'claude-sonnet-5-5', keyUrl: 'https://console.anthropic.com/settings/keys' },
+    anthropic: { name: 'Anthropic (Claude)', use: 'Rédaction des textes et accroches promotionnelles', model: 'claude-sonnet-5-5', keyUrl: 'https://console.anthropic.com/settings/keys' },
+    openai: { name: 'OpenAI', use: 'Filtres IA sur les photos, et textes si Claude n’est pas configuré', model: 'gpt-image-1', keyUrl: 'https://platform.openai.com/api-keys' },
   };
   const conf = () => jget('odm-ai', {});
   const setConf = c => jset('odm-ai', c);
@@ -151,7 +150,6 @@ const AI = (() => {
     const p = get(id); if (!p.key) throw new Error('Clé manquante');
     let r;
     if (id === 'openai') r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + p.key } });
-    else if (id === 'stability') r = await fetch('https://api.stability.ai/v1/user/account', { headers: { Authorization: 'Bearer ' + p.key } });
     else r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: anthropicHeaders(p.key), body: JSON.stringify({ model: p.model, max_tokens: 5, messages: [{ role: 'user', content: 'ok' }] }) });
     if (!r.ok) throw new Error(r.status === 401 ? 'Clé refusée' : 'Erreur ' + r.status);
     return true;
@@ -178,12 +176,6 @@ const AI = (() => {
       if (!r.ok) throw new Error((j.error && j.error.message) || 'Erreur ' + r.status);
       return b64toBlob(j.data[0].b64_json);
     }
-    if (provider === 'stability') {
-      const fd = new FormData(); fd.append('image', file); fd.append('prompt', prompt); fd.append('mode', 'image-to-image'); fd.append('strength', '0.55'); fd.append('model', p.model); fd.append('output_format', 'png');
-      const r = await fetch('https://api.stability.ai/v2beta/stable-image/generate/sd3', { method: 'POST', headers: { Authorization: 'Bearer ' + p.key, Accept: 'image/*' }, body: fd });
-      if (!r.ok) { let m = 'Erreur ' + r.status; try { m = (await r.json()).errors.join(' '); } catch {} throw new Error(m); }
-      return r.blob();
-    }
     throw new Error('Ce service ne retouche pas les images');
   }
   // Propositions de textes courts à afficher par-dessus une vidéo
@@ -204,4 +196,39 @@ const AI = (() => {
     throw new Error('Ajoute une clé Anthropic ou OpenAI dans Réglages › Connexions IA');
   }
   return { PROVIDERS, STYLES, conf, setConf, get, ready, test, stylize, writeText };
+})();
+
+// ---------------------------------------------------------------------
+//  GitHub : publication de l'icône de l'application (menu Démarrer)
+// ---------------------------------------------------------------------
+const GH = (() => {
+  const guess = () => {
+    const h = location.hostname, seg = location.pathname.split('/').filter(Boolean)[0];
+    return h.endsWith('.github.io') ? h.split('.')[0] + '/' + (seg || h) : 'marciocasqueira/o-display-manager';
+  };
+  const conf = () => ({ token: '', repo: guess(), ...jget('odm-gh', {}) });
+  const setConf = c => jset('odm-gh', c);
+  const api = (path, opts = {}) => fetch('https://api.github.com/repos/' + conf().repo + path, { ...opts, headers: { Authorization: 'Bearer ' + conf().token, Accept: 'application/vnd.github+json', ...(opts.headers || {}) } });
+  const b64 = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); };
+  async function put(path, blob, message) {
+    const cur = await api('/contents/' + path); const sha = cur.ok ? (await cur.json()).sha : undefined;
+    const r = await api('/contents/' + path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, content: await b64(blob), ...(sha ? { sha } : {}) }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(r.status === 401 ? 'Jeton GitHub refusé' : r.status === 403 || r.status === 404 ? 'Le jeton n’a pas le droit d’écrire dans ' + conf().repo : (j.message || 'Erreur ' + r.status)); }
+  }
+  async function test() { const r = await api(''); if (!r.ok) throw new Error(r.status === 401 ? 'Jeton refusé' : 'Dépôt introuvable ou inaccessible'); const j = await r.json(); if (!j.permissions || !j.permissions.push) throw new Error('Le jeton ne peut pas écrire dans ce dépôt'); return true; }
+  // files : [[nom, Blob]] → icons/<nom> ; met aussi à jour le manifeste pour forcer le rafraîchissement
+  async function publishIcons(files, onStatus = () => {}) {
+    const c = conf(); if (!c.token) throw new Error('Renseigne d’abord ton jeton GitHub');
+    for (const [name, blob] of files) { onStatus('Envoi de ' + name + '…'); await put('icons/' + name, blob, 'Icône de l’application : ' + name); }
+    onStatus('Mise à jour du manifeste…');
+    const cur = await api('/contents/manifest.webmanifest'); const j = await cur.json();
+    const man = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g, '')))));
+    const v = Date.now().toString(36);
+    const fix = s => s.replace(/\?v=[^"]*$/, '') + '?v=' + v;
+    man.icons = man.icons.map(i => ({ ...i, src: fix(i.src) }));
+    (man.shortcuts || []).forEach(s => { s.icons = (s.icons || []).map(i => ({ ...i, src: fix(i.src) })); });
+    await put('manifest.webmanifest', new Blob([JSON.stringify(man, null, 2)], { type: 'application/json' }), 'Nouvelle icône de l’application');
+    onStatus('');
+  }
+  return { conf, setConf, test, publishIcons };
 })();

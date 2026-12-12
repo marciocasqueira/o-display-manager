@@ -31,7 +31,7 @@ const MOVES = {
 const DEFAULT_SETTINGS = {
   storeName: 'O Délices', defaultImageDuration: 10, transition: 'fade', transitionDuration: 1, sound: false, fallbackText: 'Bienvenue',
   watermark: { enabled: false, file: '', position: 'bottom-right', opacity: 0.85, size: 12, margin: 3 },
-  branding: { logoLarge: '', logoLargeDark: '', logoSmall: '', bannerBg: 'none' },
+  branding: { logoLarge: 'builtin:horizontal', logoLargeDark: '', logoSmall: 'builtin:icone', bannerBg: 'none' },
 };
 
 const bus = 'BroadcastChannel' in window ? new BroadcastChannel('odm') : { postMessage() {}, addEventListener() {} };
