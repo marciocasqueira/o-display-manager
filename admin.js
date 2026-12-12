@@ -93,13 +93,26 @@ const Admin = (() => {
   const versionTag = l => l.edits ? ' · retouché' : '';
 
   // ---------- Navigation ----------
-  const CAT_OF = { live: 'diffusion', screen: 'ecrans', library: 'bibliotheque', effects: 'bibliotheque', playlists: 'playlists', playlist: 'playlists', planning: 'playlists', watermark: 'habillage', settings: 'parametres' };
-  const CAT_NAME = { diffusion: 'Diffusion', ecrans: 'Écrans', bibliotheque: 'Bibliothèque', playlists: 'Playlists', habillage: 'Habillage', parametres: 'Paramètres' };
-  const DIFF_TABS = ['waiting', 'output'];
-  const catOf = v => v.type === 'settings' && DIFF_TABS.includes(v.tab) ? 'diffusion' : CAT_OF[v.type];
-  const TAB_NAME = { waiting: 'Écran d’attente', output: 'Réglages de diffusion', media: 'Emplacement des médias', display: 'Affichage', ms: 'Connexion Microsoft', ai: 'Connexions IA', backup: 'Sauvegarde des données' };
-  // Accordéon : ouvrir une catégorie referme les autres
-  function openCat(id) { document.querySelectorAll('#menu .cat').forEach(c => { const on = c.dataset.cat === id; c.classList.toggle('open', on); c.querySelector('.cathead').setAttribute('aria-expanded', on); }); }
+  // Rubriques du menu (un clic = une page) et onglets à l'intérieur des pages
+  const SETTINGS_SEC = { waiting: 'habillage' };
+  const secOf = v => ({ live: 'ecrans', screen: 'ecrans', planning: 'planning', library: 'medias', effects: 'medias', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage' })[v.type] || (v.type === 'settings' ? SETTINGS_SEC[v.tab] || 'parametres' : 'ecrans');
+  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, habillage: { type: 'settings', tab: 'waiting' }, parametres: { type: 'settings', tab: 'output' } };
+  const SEC_NAME = { ecrans: 'Écrans', planning: 'Planification', medias: 'Médias', playlists: 'Playlists', habillage: 'Habillage', parametres: 'Paramètres' };
+  const TABS = {
+    medias: [['Bibliothèque', { type: 'library' }], ['Atelier de retouche', { type: 'effects' }]],
+    habillage: [['Écran d’attente', { type: 'settings', tab: 'waiting' }], ['Filigrane', { type: 'watermark' }]],
+    parametres: [['Lecture', { type: 'settings', tab: 'output' }], ['Stockage', { type: 'settings', tab: 'media' }], ['Apparence', { type: 'settings', tab: 'display' }], ['Compte Microsoft', { type: 'settings', tab: 'ms' }], ['Sauvegarde', { type: 'settings', tab: 'backup' }], ['Intelligence artificielle', { type: 'settings', tab: 'ai' }]]
+  };
+  const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab);
+  function renderTabs() {
+    document.querySelectorAll('.view > .tabs').forEach(x => x.remove());
+    const list = TABS[secOf(view)]; if (!list) return;
+    const sec = document.getElementById('v-' + view.type); const head = sec && sec.querySelector(':scope > .head'); if (!head) return;
+    const el = document.createElement('div'); el.className = 'tabs'; el.setAttribute('role', 'tablist');
+    el.innerHTML = list.map(([n, t], i) => `<button role="tab" data-tabi="${i}" class="${tabOn(t, view) ? 'on' : ''}" aria-selected="${tabOn(t, view)}">${n}</button>`).join('');
+    head.after(el);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('.tabs [data-tabi]'); if (!b) return; const t = TABS[secOf(view)][+b.dataset.tabi]; if (t) go({ ...t[1] }); });
   // Historique de navigation : boutons Précédent / Suivant, Alt+← / Alt+→, boutons latéraux de la souris
   const navKey = v => [v.type, v.type === 'settings' ? v.tab : '', ['screen', 'playlist'].includes(v.type) ? v.id : '', v.type === 'effects' ? v.fxId || '' : ''].join('|');
   let navPos = 0, navMax = 0;
@@ -108,7 +121,6 @@ const Admin = (() => {
     const before = navKey(view);
     view = { ...view, ...v };
     document.querySelectorAll('.view').forEach(s => { s.hidden = s.id !== 'v-' + view.type; });
-    openCat(catOf(view));
     render();
     const after = navKey(view);
     if (!fromHistory && after !== before) {
@@ -127,20 +139,11 @@ const Admin = (() => {
   });
   $('#navBack').onclick = () => { if (navPos > 0) history.back(); };
   $('#navFwd').onclick = () => { if (navPos < navMax) history.forward(); };
-  document.querySelector('.side').addEventListener('click', e => {
-    const h = e.target.closest('.cathead');
-    if (h) { const c = h.closest('.cat'); if (c.classList.contains('open')) { c.classList.remove('open'); h.setAttribute('aria-expanded', false); } else openCat(c.dataset.cat); return; }
-    const b = e.target.closest('[data-view]'); if (!b) return;
-    go({ type: b.dataset.view, id: b.dataset.id || null, ...(b.dataset.tab ? { tab: b.dataset.tab } : {}) });
-  });
-  // Petit intitulé coloré au-dessus du titre de chaque page
-  function setEyebrow() {
-    const sec = document.getElementById('v-' + view.type); if (!sec) return;
-    const head = sec.querySelector('.head > div'); if (!head) return;
-    const cid = catOf(view), color = document.querySelector(`#menu .cat[data-cat="${cid}"]`).style.getPropertyValue('--cc');
-    let eb = head.querySelector('.eyebrow'); if (!eb) { eb = document.createElement('div'); eb.className = 'eyebrow'; head.prepend(eb); }
-    eb.style.setProperty('--cc', color); eb.innerHTML = '<i></i>' + CAT_NAME[cid];
-  }
+  // Menu : la page s'ouvre dès l'appui (pas d'attente du relâchement), le clavier reste géré par « click »
+  function goSec(btn) { const sec = btn.dataset.sec; if (secOf(view) === sec && TABS[sec]) return; go({ ...SEC_HOME[sec], id: null }); }
+  const side = document.querySelector('.side');
+  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec]'); if (!b) return; b._pd = Date.now(); goSec(b); });
+  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } goSec(b); });
   let brandKey = null, favKey = null;
   async function renderBrand() {
     const b = state.settings.branding, dark = document.documentElement.dataset.theme === 'dark';
@@ -166,15 +169,10 @@ const Admin = (() => {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderThemeSw());
   function renderSide() {
     renderBrand(); renderThemeSw();
-    setHtml($('#sideScreens'), state.screens.map(s => `<button class="nav ${view.type === 'screen' && view.id === s.id ? 'on' : ''}" data-view="screen" data-id="${esc(s.id)}">${ICON.tv}${esc(s.name)}${liveOf(s.id) ? '<span class="ldot" title="En diffusion"></span>' : ''}</button>`).join(''));
-    document.querySelectorAll('.side .nav[data-view]').forEach(b => {
-      if (b.dataset.view === 'screen') return;
-      const v = b.dataset.view;
-      b.classList.toggle('on', (v === view.type || (v === 'playlists' && view.type === 'playlist')) && (v !== 'settings' || b.dataset.tab === view.tab));
-    });
+    const cur = secOf(view); document.querySelectorAll('#menu .item').forEach(b => { const on = b.dataset.sec === cur; if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
     const nLive = state.screens.filter(s => liveOf(s.id)).length;
-    const cc = { diffusion: nLive || '', ecrans: state.screens.length, bibliotheque: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
-    document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; if (el.textContent !== String(cc[k])) el.textContent = cc[k]; el.classList.toggle('live', k === 'diffusion' && nLive > 0); el.title = k === 'diffusion' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
+    const cc = { ecrans: nLive ? '' : state.screens.length, planning: '', medias: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
+    document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; if (el.textContent !== String(cc[k])) el.textContent = cc[k]; el.classList.toggle('live', k === 'ecrans' && nLive > 0); el.title = k === 'ecrans' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
   }
   $('#addScreen').onclick = () => {
     const n = state.screens.length + 1;
@@ -793,11 +791,11 @@ const Admin = (() => {
     function render() {
       const lst = pickable();
       if (!src || !libItem(src.id)) src = libItem(view.fxId) || lst[0] || null;
-      if (!src) { root().innerHTML = `<div class="head"><div><h1>Effets</h1><div class="subt">L’atelier de retouche de tes vidéos et photos.</div></div></div><div class="empty-note">Ta bibliothèque est vide : importe d’abord une vidéo ou une photo.</div>`; return; }
+      if (!src) { root().innerHTML = `<div class="head"><div><h1>Médias</h1><div class="subt">L’atelier de retouche de tes vidéos et photos.</div></div></div><div class="empty-note">Ta bibliothèque est vide : importe d’abord une vidéo ou une photo.</div>`; return; }
       ed = cleanEdits(src.edits || DEFAULT_EDITS); dirty = false;
       const isV = src.type !== 'image', isImg = src.type === 'image';
       root().innerHTML = `
-        <div class="head"><div><h1>Effets</h1><div class="subt">Retouches non destructives : l’original n’est jamais modifié.</div></div>
+        <div class="head"><div><h1>Médias</h1><div class="subt">Retouches non destructives : l’original n’est jamais modifié.</div></div>
           <div class="row"><button class="btn" id="fxReset">Tout réinitialiser</button>${src.edits ? '<button class="btn" id="fxUpdate">Mettre à jour cette version</button>' : ''}<button class="btn primary" id="fxSave">Enregistrer comme nouvelle version</button></div></div>
         <div class="strip" id="fxStrip">${lst.map(l => `<button class="card ${l.id === src.id ? 'sel' : ''}" data-fx="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}" data-nobadge="1"></div><span class="t" style="font-size:12px">${esc(l.name)}</span></button>`).join('')}</div>
         <div class="fx">
@@ -1024,7 +1022,7 @@ const Admin = (() => {
     const h2 = t => `<h2 style="font-size:17px;margin-top:14px">${t}</h2>`;
     let msAccounts = [];
     function render() {
-      $('#setTitle').textContent = TAB_NAME[view.tab] || 'Paramètres';
+      $('#setTitle').textContent = SEC_NAME[secOf(view)];
       ({ media, display, waiting, output, ms, ai, backup })[view.tab]();
     }
     // --- Emplacement des médias
@@ -1302,7 +1300,7 @@ const Admin = (() => {
     if (!state || $('#app').hidden) return;
     renderSide();
     ({ live: renderLive, screen: renderScreen, planning: renderPlanning, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
-    setEyebrow();
+    renderTabs();
   }
   function refreshLive() {
     if (!state || $('#app').hidden) return;
