@@ -953,15 +953,14 @@ const Admin = (() => {
       <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}"></div>
       <div class="nm"><b>${esc(li.name)}</b><small>${li.type === 'image' ? 'Photo · ' + e.duration + ' s' : li.type === 'youtube' ? 'YouTube' : 'Vidéo'} · ${esc(e.enabled ? ODSchedule.describe(e) : 'désactivé')}${(e.every || 1) > 1 ? ' · 1 tour sur ' + e.every : ''}</small></div>
       <div class="dd" role="group" aria-label="Jours">${WD.map(d => `<button data-k="day" data-d="${d}" class="${!days.length || days.includes(d) ? 'on' : ''}" aria-pressed="${!days.length || days.includes(d)}">${ODSchedule.DAYS[d].slice(0, 2)}</button>`).join('')}</div>
-      <div class="tm"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin">
-        <span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin">
-        <select data-k="every" aria-label="Fréquence">${EVERY.map(n => `<option value="${n}" ${(e.every || 1) === n ? 'selected' : ''}>${n === 1 ? 'À chaque tour' : '1 tour sur ' + n}</option>`).join('')}</select></div>
-      <div class="fx"><span class="fxl">Effets</span>
+      <div class="tm"><span class="g"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin"></span>
+        <span class="g"><span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin"></span></div>
+      <div class="fx"><label>Fréquence<select data-k="every" aria-label="Fréquence">${EVERY.map(n => `<option value="${n}" ${(e.every || 1) === n ? 'selected' : ''}>${n === 1 ? 'À chaque tour' : '1 tour sur ' + n}</option>`).join('')}</select></label>
         ${li.type === 'image' ? `<label>Mouvement<select data-k="effect">${Object.entries(MOTION_LABELS).map(([k, n]) => `<option value="${k}" ${e.effect === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
         <label>Filtre<select data-k="filter">${Object.entries(FILTER_LABELS).filter(([k]) => li.type === 'image' || k !== 'aquarelle').map(([k, n]) => `<option value="${k}" ${e.filter === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label>Transition<select data-k="transition">${Object.entries(TRANSITIONS).map(([k, n]) => `<option value="${k}" ${(e.transition || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        ${e.transition && e.transition !== 'none' ? `<label>Durée<select data-k="transDur">${[0, 0.5, 1, 1.5, 2, 3].map(d => `<option value="${d}" ${(e.transDur || 0) === d ? 'selected' : ''}>${d ? String(d).replace('.', ',') + ' s' : 'par défaut'}</option>`).join('')}</select></label>` : ''}
-        ${li.type === 'image' ? `<label>Durée d’affichage<select data-k="duration">${[...new Set([5, 8, 10, 15, 20, 30, 45, 60, e.duration])].sort((a, b) => a - b).map(d => `<option value="${d}" ${e.duration === d ? 'selected' : ''}>${d} s</option>`).join('')}</select></label>` : ''}
+        ${e.transition && e.transition !== 'none' ? `<label>en<select data-k="transDur">${[0, 0.5, 1, 1.5, 2, 3].map(d => `<option value="${d}" ${(e.transDur || 0) === d ? 'selected' : ''}>${d ? String(d).replace('.', ',') + ' s' : 'par défaut'}</option>`).join('')}</select></label>` : ''}
+        ${li.type === 'image' ? `<label>Durée<select data-k="duration">${[...new Set([5, 8, 10, 15, 20, 30, 45, 60, e.duration])].sort((a, b) => a - b).map(d => `<option value="${d}" ${e.duration === d ? 'selected' : ''}>${d} s</option>`).join('')}</select></label>` : ''}
         <button type="button" class="btn sm" data-k="atelier" title="Couleurs, recadrage, texte, coupe…">Retoucher ›</button>
         <label class="fxwm"><input type="checkbox" data-k="wm" ${e.watermark !== false ? 'checked' : ''}> Filigranes</label>
       </div>
@@ -1035,8 +1034,8 @@ const Admin = (() => {
       <div class="nm"><b>${esc(p.name)}</b><small>${p.items.length} média${p.items.length > 1 ? 's' : ''} · ${esc(on ? ODSchedule.describe(p) : 'désactivée')}${scs.length ? ' · ' + esc(scs.join(', ')) : ' · sur aucun écran'}</small>
         <small class="st ${now ? 'on' : 'off'}">${now ? '● Dans ses horaires' : '○ Hors horaires'}</small></div>
       <div class="dd" role="group" aria-label="Jours">${WD.map(d => `<button data-k="day" data-d="${d}" class="${!days.length || days.includes(d) ? 'on' : ''}" aria-pressed="${!days.length || days.includes(d)}">${ODSchedule.DAYS[d].slice(0, 2)}</button>`).join('')}</div>
-      <div class="tm"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin">
-        <span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin">
+      <div class="tm"><span class="g"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin"></span>
+        <span class="g"><span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin"></span>
         <button class="link opn" data-k="open">Ouvrir la playlist ›</button></div>
       <button class="sw2 ${on ? 'on' : ''}" data-k="on" role="switch" aria-checked="${on}" aria-label="Activer ${esc(p.name)}" title="${on ? 'Activée' : 'Désactivée'}"></button></div>`;
   }

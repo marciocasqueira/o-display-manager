@@ -410,6 +410,24 @@
 .ip .sw2.on{background:var(--green)}.ip .sw2.on::after{left:18px}
 .ip.dis .nm,.ip.dis .dd,.ip.dis .tm{opacity:.45}
 @media (max-width:1100px){.ip{grid-template-columns:18px 22px 64px 1fr auto}.ip .tm{grid-column:4/-1}}
+/* Ligne de planning dense : planning sur la 1re ligne, effets sur la 2de, vignette et interrupteur sur les deux */
+@media (min-width:1101px){
+  .ip{grid-template-columns:16px 20px 72px minmax(150px,1fr) auto auto 44px;column-gap:12px;row-gap:6px;padding:8px 12px}
+  .ip > .grip,.ip > input[data-k=sel],.ip > .art,.ip > .sw2{grid-row:1/3}
+  .ip > .art{height:48px;width:72px}
+  .ip > .sw2{grid-column:7}
+  .ip > .nm{grid-column:4;grid-row:1}.ip > .dd{grid-column:5;grid-row:1}.ip > .tm{grid-column:6;grid-row:1}
+  .ip > .fx{grid-column:4/7;grid-row:2;border-top:0;padding-top:0;margin-top:0}
+  .ip.ph > *{grid-row:auto!important}
+  .ip.ph > .sw2{grid-column:7}
+}
+.ip .tm{display:flex!important;flex-wrap:wrap;gap:4px 6px}
+.ip .tm input[type=time]{width:92px}.ip .tm input[type=date]{width:124px}
+.ip .tm input,.ip .fx select{padding:3px 6px;height:28px}
+.ip .tm .g{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.ip .tm .g > span{margin-left:4px}
+.ip .dd button{width:27px;height:26px}
+.ip .fx{gap:4px 12px}
+.ip .fx .fxwm{margin-left:0}
 
 /* Réactivité : retour visuel immédiat au clic, pas d'attente du « double appui » */
 button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
