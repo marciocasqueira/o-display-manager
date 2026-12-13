@@ -41,7 +41,7 @@ const Screen = (() => {
   }
   function ovTick() {
     const list = settings().overlays || [], now = Date.now();
-    list.forEach(o => { const box = $('#ovl').querySelector(`[data-ov="${o.id}"]`); if (box) ovShow(box, o, !ovOff && ovVisible(o, list, now)); });
+    list.forEach(o => { const box = $('#ovl').querySelector(`[data-ov="${o.id}"]`); if (box) ovShow(box, o, !ovOff && ovAllowed(ovItem, o) && ovVisible(o, list, now)); });
   }
   setInterval(ovTick, 500);
   async function applyWatermark(item) {
@@ -235,7 +235,7 @@ const Screen = (() => {
       if (item.watermark !== false) {
         const list = s.overlays || [], now = Date.now();
         list.forEach(o => {
-          const f = ovFiles.get(o.file), wi = f && f.img; if (!wi || !wi.complete || !wi.naturalWidth || !ovVisible(o, list, now)) return;
+          const f = ovFiles.get(o.file), wi = f && f.img; if (!wi || !wi.complete || !wi.naturalWidth || !ovAllowed(item, o) || !ovVisible(o, list, now)) return;
           const ww = W * o.size / 100, wh = o.frame === 'circle' ? ww : ww * wi.naturalHeight / wi.naturalWidth, m = Math.min(W, H) * o.margin / 100;
           const [v, h] = o.position === 'center' ? ['middle', 'center'] : o.position.split('-');
           const x = h === 'left' ? m : h === 'right' ? W - ww - m : (W - ww) / 2, y = v === 'top' ? m : v === 'bottom' ? H - wh - m : (H - wh) / 2;

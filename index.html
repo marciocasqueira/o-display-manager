@@ -432,7 +432,7 @@
 .ip .tm .g{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.ip .tm .g > span{margin-left:4px}
 .ip .dd button{width:27px;height:26px}
 .ip .fx{gap:4px 12px}
-.ip .fx .fxwm{margin-left:0}
+.ip .fx .fxwm{margin-left:0}.ip .fx .fxwm.off select{border-color:var(--gold,#9C7424);color:var(--gold,#9C7424);font-weight:600}
 
 /* Réactivité : retour visuel immédiat au clic, pas d'attente du « double appui » */
 button, a, label, select, .card, .chip, .nav, .cathead { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -774,6 +774,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
           <div class="bulk" id="ipBulk" hidden><b id="ipBulkN"></b><span>Appliquer :</span>
             <button class="chip" data-bk="all">Tous les jours</button><button class="chip" data-bk="week">Semaine</button><button class="chip" data-bk="weekend">Week-end</button>
             <button class="chip" data-bk="morning">Matin</button><button class="chip" data-bk="lunch">Midi</button><button class="chip" data-bk="afternoon">Après-midi</button><button class="chip" data-bk="evening">Soir</button><button class="chip" data-bk="allday">Toute la journée</button>
+            <select class="chip" id="ipBulkWm" aria-label="Filigranes"><option value="">Filigranes…</option><option value="true">Logo et QR codes</option><option value="qr">QR codes seulement</option><option value="img">Logo seulement</option><option value="false">Aucun filigrane</option></select>
             <button class="chip" data-bk="on">Activer</button><button class="chip" data-bk="off">Désactiver</button><button class="link" data-bk="none">Désélectionner</button></div>
           <div class="iplan" id="ipList"></div>
         </div>
@@ -848,6 +849,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
           <label class="field">Transition d’entrée<select id="dTrans"></select></label>
           <label class="field">Durée de la transition (s)<input type="number" id="dTransDur" min="0.2" max="5" step="0.1" placeholder="par défaut"></label>
         </div>
+        <label class="field">Filigranes sur ce média<select id="dWmSel"><option value="true">Logo et QR codes</option><option value="qr">QR codes seulement (sans le logo)</option><option value="img">Logo seulement</option><option value="false">Aucun filigrane</option></select></label>
         <div class="grid2">
           <label class="field">Effet
             <select id="dFilter">
@@ -859,7 +861,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
           <div class="field">Options
             <div class="row" style="height:38px;gap:16px;color:var(--ink)">
               <label class="row" style="gap:8px"><span class="switch"><input type="checkbox" id="dOn" aria-label="Dans la boucle"><span></span></span>Dans la boucle</label>
-              <label class="row" style="gap:8px"><span class="switch"><input type="checkbox" id="dWm" aria-label="Filigrane"><span></span></span>Filigrane</label>
+              
             </div>
           </div>
         </div>

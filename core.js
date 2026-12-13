@@ -163,7 +163,8 @@ function cleanEntry(it, base = {}, type = 'image') {
     duration: Math.min(3600, Math.max(2, Number(pick('duration', state ? state.settings.defaultImageDuration : 10)) || 10)),
     effect: EFFECTS.includes(pick('effect', '')) ? pick('effect') : (type === 'image' ? 'kenburns' : 'none'),
     filter: FILTER_NAMES.includes(pick('filter', '')) ? pick('filter') : 'none',
-    watermark: !!pick('watermark', true),
+    // Habillage du média : true = tout, 'qr' = QR codes seulement (sans logo), 'img' = logo seulement, false = rien
+    watermark: (w => [true, false, 'qr', 'img'].includes(w) ? w : !!w)(pick('watermark', true)),
     every: Math.min(10, Math.max(1, Math.round(Number(pick('every', 1)) || 1))),
     transition: TRANSITIONS[pick('transition', '')] !== undefined ? pick('transition', '') : '',
     transDur: Math.min(5, Math.max(0, Number(pick('transDur', 0)) || 0)),
@@ -297,6 +298,10 @@ const OV_DEFAULT = { id: '', name: 'Filigrane', file: '', enabled: true, positio
   show: 'always', pct: 50, cycle: 60, group: 'A', dur: 10,
   frame: 'none', radius: 12, pad: 6, color: '#FFFFFF', bw: 4, bg: '#FFFFFF', bgOp: 1, shadow: false, anim: 'fade',
   bright: 100, contrast: 100, sat: 100, gray: false };
+const WM_MODES = [[true, 'Logo et QR codes'], ['qr', 'QR codes seulement'], ['img', 'Logo seulement'], [false, 'Aucun']];
+const isQrOv = o => String((o && o.file) || '').startsWith('_qr-');
+// Le média autorise-t-il ce filigrane ?
+function ovAllowed(item, o) { const w = item ? item.watermark : true; return w === true || w === undefined || (w === 'qr' && isQrOv(o)) || (w === 'img' && !isQrOv(o)); }
 function cleanOverlay(o) {
   o = { ...OV_DEFAULT, ...(o || {}) };
   const n = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
