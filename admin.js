@@ -62,29 +62,45 @@ const Admin = (() => {
   // Petites images d'aperçu (≈480 px), calculées une seule fois : bien plus léger que de décoder
   // des photos 4K ou d'ouvrir chaque vidéo à chaque affichage d'une page.
   const posters = new Map(); let posterBusy = 0; const posterQueue = [];
+  // Vignettes mémorisées sur ce PC (IndexedDB) : une fois calculées, le NAS n'est plus sollicité pour les afficher
   function posterOf(l) {
-    const t = (l.edits && l.edits.trimStart) || 1, key = l.file + '|' + (l.type === 'video' ? t : '');
-    if (!posters.has(key)) posters.set(key, new Promise(res => { posterQueue.push(() => makePoster(l, t).then(res, () => res(null))); pumpPosters(); }));
+    const custom = l.edits && l.edits.trimStart, key = l.file + '|' + (l.type === 'video' ? (custom || 'auto') : '');
+    if (!posters.has(key)) posters.set(key, (async () => {
+      try { const p = await kvGet('poster:' + key); if (p && p.blob) return { url: URL.createObjectURL(p.blob), dur: p.dur }; } catch {}
+      const r = await new Promise(res => { posterQueue.push(() => makePoster(l, custom).then(res, () => res(null))); pumpPosters(); });
+      if (r && r.blob) { try { await kvSet('poster:' + key, { blob: r.blob, dur: r.dur || 0, at: Date.now() }); } catch {} }
+      return r;
+    })());
     return posters.get(key);
   }
   function pumpPosters() {
     while (posterBusy < 2 && posterQueue.length) { posterBusy++; posterQueue.shift()().finally(() => { posterBusy--; pumpPosters(); }); }
   }
-  const toBlobUrl = c => new Promise(r => c.toBlob(b => r(b ? URL.createObjectURL(b) : ''), 'image/jpeg', 0.82));
+  const toBlob = c => new Promise(r => c.toBlob(b => r(b), 'image/jpeg', 0.82));
   async function makePoster(l, t) {
     const W = 480;
     if (l.type === 'image') {
       const f = await libFile(l.file);
-      try { const bmp = await createImageBitmap(f); const k = Math.min(1, W / bmp.width), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close(); return { url: await toBlobUrl(c) }; }
+      try { const bmp = await createImageBitmap(f); const k = Math.min(1, W / bmp.width), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close(); const blob = await toBlob(c); return { url: URL.createObjectURL(blob), blob }; }
       catch { return { url: await thumbUrl(l.file) }; }
     }
     const url = await thumbUrl(l.file); if (!url) return null;
     return new Promise(res => {
-      const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true;
-      let done = false; const end = r => { if (done) return; done = true; v.removeAttribute('src'); v.load(); res(r); };
-      setTimeout(() => end({ url: '' }), 15000);
-      v.onloadedmetadata = () => { v.currentTime = Math.min(t, Math.max(0, (v.duration || 2) - 0.1)); };
-      v.onseeked = async () => { try { const k = Math.min(1, W / v.videoWidth), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k) || W; c.height = Math.round(v.videoHeight * k) || 270; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); end({ url: await toBlobUrl(c), dur: v.duration }); } catch { end({ url: '', dur: v.duration }); } };
+      const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.playsInline = true;
+      let done = false, tries = [];
+      const end = r => { if (done) return; done = true; v.removeAttribute('src'); v.load(); res(r); };
+      setTimeout(() => end({ url: '' }), 20000);
+      // Évite les images noires (fondus d'ouverture) : on essaie plusieurs instants
+      v.onloadedmetadata = () => { const d = v.duration || 2; tries = t ? [t] : [Math.min(d * 0.1, 20), d * 0.25, d * 0.5].map(x => Math.min(x, Math.max(0, d - 0.1))); v.currentTime = tries.shift(); };
+      v.onseeked = async () => {
+        try {
+          const k = Math.min(1, W / v.videoWidth), c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k) || W; c.height = Math.round(v.videoHeight * k) || 270;
+          const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, c.width, c.height);
+          const px = x.getImageData(0, 0, c.width, c.height).data; let sum = 0, n = 0; for (let i = 0; i < px.length; i += 4 * 97) { sum += px[i] + px[i + 1] + px[i + 2]; n++; }
+          if (sum / (n * 3) < 14 && tries.length) { v.currentTime = tries.shift(); return; }
+          const blob = await toBlob(c); end({ url: URL.createObjectURL(blob), blob, dur: v.duration });
+        } catch { end({ url: '', dur: v.duration }); }
+      };
       v.onerror = () => end(null);
       v.src = url;
     });
@@ -1158,13 +1174,62 @@ const Admin = (() => {
     $('#folderLine').textContent = 'Dossier : ' + lib.name;
     $('#library').innerHTML = list.length ? list.map(l => {
       const on = playlistsOfItem(l.id).map(p => p.name);
-      return `<button class="card" data-lib="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}${isLink(l.file) ? '<span class="linkb" title="Fichier laissé dans son dossier sur ce PC (aucune copie)">Sur ce PC</span>' : ''}</div>
+      return `<button class="card ${libSel.has(l.id) ? 'sel' : ''}" data-lib="${esc(l.id)}" aria-pressed="${libSelMode ? libSel.has(l.id) : ''}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}${isLink(l.file) ? '<span class="linkb" title="Fichier laissé dans son dossier sur ce PC (aucune copie)">Sur ce PC</span>' : ''}</div>
         <span class="t">${esc(l.name)}</span><span class="s">${on.length ? 'Dans : ' + esc(on.join(', ')) : 'Dans aucune playlist'}</span></button>`;
     }).join('') : `<div class="empty-note" style="grid-column:1/-1">${f === 'all' ? 'Ta bibliothèque est vide. Glisse des fichiers ci-dessus ou copie-les dans le dossier.' : 'Rien dans cette catégorie.'}</div>`;
-    fillAll($('#library'));
+    fillAll($('#library')); paintSelBar();
   }
   $('#libSeg').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) go({ type: 'library', filter: b.dataset.f }); });
-  $('#library').addEventListener('click', e => { const c = e.target.closest('[data-lib]'); if (c) openLib(libItem(c.dataset.lib)); });
+  // ---- Sélection multiple : clic (en mode sélection), Ctrl+clic ou Maj+clic pour une plage
+  let libSel = new Set(), libSelMode = false, libLast = null;
+  function paintSelBar() {
+    const bar = $('#libSelBar'), list = [...document.querySelectorAll('#library [data-lib]')].map(c => c.dataset.lib);
+    libSel = new Set([...libSel].filter(id => libItem(id)));
+    $('#library').classList.toggle('selecting', libSelMode);
+    $('#libSelBtn').textContent = libSelMode ? 'Terminer' : 'Sélectionner';
+    document.querySelectorAll('#library [data-lib]').forEach(c => { const on = libSel.has(c.dataset.lib); c.classList.toggle('sel', on); c.setAttribute('aria-pressed', libSelMode ? on : ''); });
+    bar.hidden = !libSelMode;
+    if (!libSelMode) return;
+    const n = libSel.size, all = list.length && list.every(id => libSel.has(id));
+    bar.innerHTML = `<b>${n} sélectionné${n > 1 ? 's' : ''}</b><button class="btn" id="selAll">${all ? 'Tout désélectionner' : 'Tout sélectionner'}</button>
+      <span style="flex:1"></span>
+      <select id="selPl" aria-label="Ajouter à une playlist" ${n ? '' : 'disabled'}><option value="">Ajouter à une playlist…</option>${state.playlists.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+      <button class="btn danger" id="selRetire" ${n ? '' : 'disabled'}>Retirer des médias</button>`;
+  }
+  $('#libSelBtn').onclick = () => { libSelMode = !libSelMode; if (!libSelMode) libSel.clear(); paintSelBar(); };
+  $('#library').addEventListener('click', e => {
+    const c = e.target.closest('[data-lib]'); if (!c) return; const id = c.dataset.lib;
+    if (libSelMode || e.ctrlKey || e.metaKey || e.shiftKey) {
+      libSelMode = true;
+      if (e.shiftKey && libLast) { const ids = [...document.querySelectorAll('#library [data-lib]')].map(x => x.dataset.lib), a = ids.indexOf(libLast), b = ids.indexOf(id); if (a >= 0 && b >= 0) ids.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => libSel.add(x)); }
+      else libSel.has(id) ? libSel.delete(id) : libSel.add(id);
+      libLast = id; return paintSelBar();
+    }
+    openLib(libItem(id));
+  });
+  $('#libSelBar').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'selAll') { const ids = [...document.querySelectorAll('#library [data-lib]')].map(x => x.dataset.lib); const all = ids.every(id => libSel.has(id)); ids.forEach(id => all ? libSel.delete(id) : libSel.add(id)); return paintSelBar(); }
+    if (t.id === 'selRetire') {
+      const items = [...libSel].map(libItem).filter(Boolean); if (!items.length) return;
+      const used = items.filter(l => playlistsOfItem(l.id).length).length;
+      if (!confirm(`Retirer ${items.length} élément${items.length > 1 ? 's' : ''} des médias ?` + (used ? `\n${used} ${used > 1 ? 'sont utilisés' : 'est utilisé'} dans des playlists et en ${used > 1 ? 'seront retirés' : 'sera retiré'}.` : '') + '\nAucun fichier n’est effacé du disque : tu pourras les réafficher dans Paramètres › Stockage.')) return;
+      const gone = new Set();
+      items.forEach(l => { gone.add(l.id); if (!l.edits) state.library.filter(x => x.base === l.id).forEach(v => gone.add(v.id)); if (l.file && !l.edits) state.hiddenFiles = [...new Set([...(state.hiddenFiles || []), l.file])]; });
+      state.library = state.library.filter(x => !gone.has(x.id));
+      state.playlists.forEach(p => { p.items = p.items.filter(i => !gone.has(i.ref)); });
+      libSel.clear(); libSelMode = false;
+      return save(gone.size + ' élément' + (gone.size > 1 ? 's' : '') + ' retiré' + (gone.size > 1 ? 's' : '') + ' · fichiers conservés');
+    }
+  });
+  $('#libSelBar').addEventListener('change', e => {
+    if (e.target.id !== 'selPl' || !e.target.value) return;
+    const p = playlistById(e.target.value), items = [...libSel].map(libItem).filter(Boolean); let n = 0, last = null;
+    items.forEach(l => { if (p.items.some(i => i.ref === l.id)) return; p.items.push(cleanEntry({ ref: l.id }, {}, l.type)); n++; last = l; });
+    if (last) watchCopy(last, p);
+    libSel.clear(); libSelMode = false;
+    save(n ? `${n} média${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} à « ${p.name} »` : 'Déjà tous dans « ' + p.name + ' »');
+  });
   async function openLib(l) {
     libEditing = l;
     $('#lTitle').textContent = l.name; $('#lName').value = l.name;

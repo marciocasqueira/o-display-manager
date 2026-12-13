@@ -509,6 +509,14 @@ button.ver { font-size: 11.5px; color: var(--faint); }
 .hero2 .stats .live b { color: var(--green); }
 @media (max-width: 1100px) { .navbtns { left: 24px; } }
 
+/* Sélection multiple dans la bibliothèque */
+.libtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.selbar { position: sticky; top: 10px; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--gold, var(--blue)); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.selbar b { margin-right: 4px; }
+.selbar select { max-width: 240px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--fill); color: var(--ink); font: inherit; font-size: 14px; }
+#library.selecting .card .art::after { content: ''; position: absolute; top: 8px; left: 8px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.35); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+#library.selecting .card.sel .art::after { content: '✓'; background: var(--gold, var(--blue)); color: #17120A; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+#library.selecting .card.sel .art { outline: 3px solid var(--gold, var(--blue)); outline-offset: -3px; }
 /* Fichier laissé sur ce PC */
 .linkb { position: absolute; left: 8px; bottom: 8px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
 /* Progression de la copie locale */
@@ -712,7 +720,8 @@ button.ver { font-size: 11.5px; color: var(--faint); }
           <input id="ytUrl" placeholder="Colle ici le lien d’une vidéo YouTube (youtube.com/watch?v=… ou youtu.be/…)" aria-label="Lien YouTube">
           <button class="btn primary" type="submit">Ajouter</button>
         </form>
-        <div class="seg big" id="libSeg"><button data-f="all">Tout</button><button data-f="video">Vidéos</button><button data-f="image">Photos</button><button data-f="youtube">YouTube</button></div>
+        <div class="libtools"><div class="seg big" id="libSeg"><button data-f="all">Tout</button><button data-f="video">Vidéos</button><button data-f="image">Photos</button><button data-f="youtube">YouTube</button></div><span style="flex:1"></span><button class="btn" id="libSelBtn">Sélectionner</button></div>
+        <div class="selbar" id="libSelBar" hidden></div>
         <div id="uploads" style="display:flex;flex-direction:column;gap:8px"></div>
         <div class="cards lib" id="library"></div>
         <p class="subt" id="folderLine" style="margin:0"></p>

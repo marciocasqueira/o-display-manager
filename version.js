@@ -53,6 +53,7 @@ const EVENTS = [
   ['F', 'Progression de la copie locale à l’ajout d’un média dans une playlist'],
   ['R', 'Import : libellé plus clair de la barre de progression'],
   ['F', 'Import sans copie des fichiers déjà sur ce PC (copie seulement depuis le NAS / réseau)'],
+  ['F', 'Médias : sélection multiple (retirer, ajouter à une playlist)'], ['R', 'Vignettes mémorisées sur ce PC : le NAS n’est plus sollicité, plus d’images noires'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
