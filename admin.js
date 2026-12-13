@@ -976,7 +976,7 @@ const Admin = (() => {
         ${e.transition && e.transition !== 'none' ? `<label>en<select data-k="transDur">${[0, 0.5, 1, 1.5, 2, 3].map(d => `<option value="${d}" ${(e.transDur || 0) === d ? 'selected' : ''}>${d ? String(d).replace('.', ',') + ' s' : 'par défaut'}</option>`).join('')}</select></label>` : ''}
         ${li.type === 'image' ? `<label>Durée<select data-k="duration">${[...new Set([5, 8, 10, 15, 20, 30, 45, 60, e.duration])].sort((a, b) => a - b).map(d => `<option value="${d}" ${e.duration === d ? 'selected' : ''}>${d} s</option>`).join('')}</select></label>` : ''}
         <button type="button" class="btn sm" data-k="atelier" title="Couleurs, recadrage, texte, coupe…">Retoucher ›</button>
-        <label class="fxwm ${e.watermark === true ? '' : 'off'}">Filigranes<select data-k="wm">${WM_MODES.map(([v, n]) => `<option value="${v}" ${e.watermark === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <span class="fxwm ${e.watermark === true ? '' : 'off'}">Filigranes<label><input type="checkbox" data-k="wm" data-w="img" ${wmHas(e.watermark, 'img') ? 'checked' : ''}> Logo</label><label><input type="checkbox" data-k="wm" data-w="qr" ${wmHas(e.watermark, 'qr') ? 'checked' : ''}> QR codes</label></span>
       </div>
       <button class="sw2 ${e.enabled ? 'on' : ''}" data-k="on" role="switch" aria-checked="${e.enabled}" aria-label="Diffuser ${esc(li.name)}" title="${e.enabled ? 'Activé' : 'Désactivé'}"></button></div>`;
   }
@@ -1021,14 +1021,14 @@ const Admin = (() => {
     if (t.dataset.k === 'every') return ipUpdate(row.dataset.ip, x => { x.every = +t.value; });
     if (['effect', 'filter', 'transition'].includes(t.dataset.k)) return ipUpdate(row.dataset.ip, x => { x[t.dataset.k] = t.value; }, 'Effet enregistré');
     if (t.dataset.k === 'transDur' || t.dataset.k === 'duration') return ipUpdate(row.dataset.ip, x => { x[t.dataset.k] = +t.value; }, 'Enregistré');
-    if (t.dataset.k === 'wm') { const w = wmVal(t.value); return ipUpdate(row.dataset.ip, x => { x.watermark = w; }, w === true ? 'Logo et QR codes affichés' : w === false ? 'Aucun filigrane sur ce média' : w === 'qr' ? 'Logo masqué, QR codes affichés' : 'QR codes masqués, logo affiché'); }
+    if (t.dataset.k === 'wm') { const q = k => row.querySelector(`[data-k=wm][data-w=${k}]`).checked, w = wmFrom(q('img'), q('qr')); return ipUpdate(row.dataset.ip, x => { x.watermark = w; }, w === true ? 'Logo et QR codes affichés' : w === false ? 'Aucun filigrane sur ce média' : w === 'qr' ? 'Logo masqué, QR codes affichés' : 'QR codes masqués, logo affiché'); }
     ipUpdate(row.dataset.ip, x => { x.schedule[t.dataset.k] = t.value; });
   });
   const wmVal = v => v === 'true' ? true : v === 'false' ? false : v;
-  $('#ipBulkWm').addEventListener('change', e => {
-    const v = e.target.value; if (!v) return; const w = wmVal(v), p = curPl();
+  $('#ipBulkWmGo').addEventListener('click', () => {
+    const w = wmFrom($('#ipBulkLogo').checked, $('#ipBulkQr').checked), p = curPl();
     p.items = p.items.map(it => ipSel.has(it.uid) ? cleanEntry({ ...it, watermark: w }, it, (libItem(it.ref) || {}).type) : it);
-    e.target.value = ''; save('Filigranes mis à jour sur ' + ipSel.size + ' média' + (ipSel.size > 1 ? 's' : ''));
+    save('Filigranes mis à jour sur ' + ipSel.size + ' média' + (ipSel.size > 1 ? 's' : ''));
   });
   $('#ipBulk').addEventListener('click', e => {
     const b = e.target.closest('[data-bk]'); if (!b) return; const k = b.dataset.bk;
@@ -1266,13 +1266,13 @@ const Admin = (() => {
         ph.style.animation = mv[0] === 'none' ? 'none' : `od-move ${Math.min(+$('#dDur').value || 8, 8)}s ease-in-out infinite alternate`;
       }
     }
-    const wm = box.querySelector('.wm'); if (wm) wm.style.display = ['true', 'img'].includes($('#dWmSel').value) ? '' : 'none';
+    const wm = box.querySelector('.wm'); if (wm) wm.style.display = $('#dWmLogo').checked ? '' : 'none';
   }
   async function openEdit(e) {
     editing = e; const l = libItem(e.ref);
     $('#dTitle').textContent = l.name;
     $('#dName').value = l.name; $('#dDur').value = e.duration; $('#dEffect').value = e.effect;
-    $('#dFilter').value = e.filter; $('#dWmSel').value = String(e.watermark); $('#dOn').checked = e.enabled;
+    $('#dFilter').value = e.filter; $('#dWmLogo').checked = wmHas(e.watermark, 'img'); $('#dWmQr').checked = wmHas(e.watermark, 'qr'); $('#dOn').checked = e.enabled;
     $('#dTrans').innerHTML = Object.entries(TRANSITIONS).map(([k, n]) => `<option value="${k}">${n}${k === '' ? ' (' + (TRANSITIONS[state.settings.transition === 'none' ? 'none' : state.settings.transition || 'fade'] || 'Fondu').toLowerCase() + ')' : ''}</option>`).join(''); $('#dTrans').value = e.transition || ''; $('#dTransDur').value = e.transDur || '';
     $('#imgOpts').hidden = l.type !== 'image';
     $('#dFilter').querySelector('[value="aquarelle"]').disabled = l.type !== 'image';
@@ -1288,7 +1288,7 @@ const Admin = (() => {
     const p = curPl(), i = p.items.findIndex(x => x.uid === e.uid); if (i < 0) return;
     const l = libItem(e.ref);
     const nm = $('#dName').value.trim(); if (nm) l.name = nm.slice(0, 120);
-    p.items[i] = cleanEntry({ transition: $('#dTrans').value, transDur: +$('#dTransDur').value || 0, every: +$('#dEvery').value, enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: wmVal($('#dWmSel').value), schedule: formSchedule() }, p.items[i], l.type);
+    p.items[i] = cleanEntry({ transition: $('#dTrans').value, transDur: +$('#dTransDur').value || 0, every: +$('#dEvery').value, enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: wmFrom($('#dWmLogo').checked, $('#dWmQr').checked), schedule: formSchedule() }, p.items[i], l.type);
     save('Enregistré · appliqué au prochain passage');
   });
   $('#dDelete').onclick = () => {

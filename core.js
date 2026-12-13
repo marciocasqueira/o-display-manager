@@ -299,6 +299,8 @@ const OV_DEFAULT = { id: '', name: 'Filigrane', file: '', enabled: true, positio
   frame: 'none', radius: 12, pad: 6, color: '#FFFFFF', bw: 4, bg: '#FFFFFF', bgOp: 1, shadow: false, anim: 'fade',
   bright: 100, contrast: 100, sat: 100, gray: false };
 const WM_MODES = [[true, 'Logo et QR codes'], ['qr', 'QR codes seulement'], ['img', 'Logo seulement'], [false, 'Aucun']];
+const wmHas = (w, k) => w === true || w === undefined || w === k; // k : 'img' (logo) ou 'qr'
+const wmFrom = (logo, qr) => logo && qr ? true : logo ? 'img' : qr ? 'qr' : false;
 const isQrOv = o => String((o && o.file) || '').startsWith('_qr-');
 // Le média autorise-t-il ce filigrane ?
 function ovAllowed(item, o) { const w = item ? item.watermark : true; return w === true || w === undefined || (w === 'qr' && isQrOv(o)) || (w === 'img' && !isQrOv(o)); }
