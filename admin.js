@@ -947,6 +947,15 @@ const Admin = (() => {
       <div class="tm"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin">
         <span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin">
         <select data-k="every" aria-label="Fréquence">${EVERY.map(n => `<option value="${n}" ${(e.every || 1) === n ? 'selected' : ''}>${n === 1 ? 'À chaque tour' : '1 tour sur ' + n}</option>`).join('')}</select></div>
+      <div class="fx"><span class="fxl">Effets</span>
+        ${li.type === 'image' ? `<label>Mouvement<select data-k="effect">${Object.entries(MOTION_LABELS).map(([k, n]) => `<option value="${k}" ${e.effect === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+        <label>Filtre<select data-k="filter">${Object.entries(FILTER_LABELS).filter(([k]) => li.type === 'image' || k !== 'aquarelle').map(([k, n]) => `<option value="${k}" ${e.filter === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label>Transition<select data-k="transition">${Object.entries(TRANSITIONS).map(([k, n]) => `<option value="${k}" ${(e.transition || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        ${e.transition && e.transition !== 'none' ? `<label>Durée<select data-k="transDur">${[0, 0.5, 1, 1.5, 2, 3].map(d => `<option value="${d}" ${(e.transDur || 0) === d ? 'selected' : ''}>${d ? String(d).replace('.', ',') + ' s' : 'par défaut'}</option>`).join('')}</select></label>` : ''}
+        ${li.type === 'image' ? `<label>Durée d’affichage<select data-k="duration">${[...new Set([5, 8, 10, 15, 20, 30, 45, 60, e.duration])].sort((a, b) => a - b).map(d => `<option value="${d}" ${e.duration === d ? 'selected' : ''}>${d} s</option>`).join('')}</select></label>` : ''}
+        <button type="button" class="btn sm" data-k="atelier" title="Couleurs, recadrage, texte, coupe…">Retoucher ›</button>
+        <label class="fxwm"><input type="checkbox" data-k="wm" ${e.watermark !== false ? 'checked' : ''}> Filigranes</label>
+      </div>
       <button class="sw2 ${e.enabled ? 'on' : ''}" data-k="on" role="switch" aria-checked="${e.enabled}" aria-label="Diffuser ${esc(li.name)}" title="${e.enabled ? 'Activé' : 'Désactivé'}"></button></div>`;
   }
   function renderItemPlan(p) {
@@ -983,10 +992,14 @@ const Admin = (() => {
     if (t.dataset.k === 'sel') { t.checked ? ipSel.add(uid) : ipSel.delete(uid); row.classList.toggle('sel', t.checked); return paintBulk(); }
     if (t.dataset.k === 'day') return ipUpdate(uid, x => { x.schedule.days = toggleDay(x.schedule.days, +t.dataset.d); });
     if (t.dataset.k === 'on') return ipUpdate(uid, x => { x.enabled = !x.enabled; }, 'Enregistré');
+    if (t.dataset.k === 'atelier') { const it = curPl().items.find(x => x.uid === uid); if (it) { view.fxId = it.ref; go({ type: 'effects', fxId: it.ref }); } return; }
   });
   $('#ipList').addEventListener('change', e => {
     const t = e.target.closest('[data-k]'), row = e.target.closest('[data-ip]'); if (!t || !row || t.dataset.k === 'sel') return;
     if (t.dataset.k === 'every') return ipUpdate(row.dataset.ip, x => { x.every = +t.value; });
+    if (['effect', 'filter', 'transition'].includes(t.dataset.k)) return ipUpdate(row.dataset.ip, x => { x[t.dataset.k] = t.value; }, 'Effet enregistré');
+    if (t.dataset.k === 'transDur' || t.dataset.k === 'duration') return ipUpdate(row.dataset.ip, x => { x[t.dataset.k] = +t.value; }, 'Enregistré');
+    if (t.dataset.k === 'wm') return ipUpdate(row.dataset.ip, x => { x.watermark = t.checked; }, t.checked ? 'Filigranes affichés' : 'Filigranes masqués pour ce média');
     ipUpdate(row.dataset.ip, x => { x.schedule[t.dataset.k] = t.value; });
   });
   $('#ipBulk').addEventListener('click', e => {
@@ -1182,6 +1195,7 @@ const Admin = (() => {
     $('#dTitle').textContent = l.name;
     $('#dName').value = l.name; $('#dDur').value = e.duration; $('#dEffect').value = e.effect;
     $('#dFilter').value = e.filter; $('#dWm').checked = e.watermark !== false; $('#dOn').checked = e.enabled;
+    $('#dTrans').innerHTML = Object.entries(TRANSITIONS).map(([k, n]) => `<option value="${k}">${n}${k === '' ? ' (' + (TRANSITIONS[state.settings.transition === 'none' ? 'none' : state.settings.transition || 'fade'] || 'Fondu').toLowerCase() + ')' : ''}</option>`).join(''); $('#dTrans').value = e.transition || ''; $('#dTransDur').value = e.transDur || '';
     $('#imgOpts').hidden = l.type !== 'image';
     $('#dFilter').querySelector('[value="aquarelle"]').disabled = l.type !== 'image';
     await fillPreview($('#dPreview'), l);
@@ -1196,7 +1210,7 @@ const Admin = (() => {
     const p = curPl(), i = p.items.findIndex(x => x.uid === e.uid); if (i < 0) return;
     const l = libItem(e.ref);
     const nm = $('#dName').value.trim(); if (nm) l.name = nm.slice(0, 120);
-    p.items[i] = cleanEntry({ every: +$('#dEvery').value, enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: $('#dWm').checked, schedule: formSchedule() }, p.items[i], l.type);
+    p.items[i] = cleanEntry({ transition: $('#dTrans').value, transDur: +$('#dTransDur').value || 0, every: +$('#dEvery').value, enabled: $('#dOn').checked, duration: +$('#dDur').value, effect: $('#dEffect').value, filter: $('#dFilter').value, watermark: $('#dWm').checked, schedule: formSchedule() }, p.items[i], l.type);
     save('Enregistré · appliqué au prochain passage');
   });
   $('#dDelete').onclick = () => {

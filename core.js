@@ -8,6 +8,9 @@ const LIVE_DIR = '_ecrans';
 const VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'];
 const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'pdf'];
 const EFFECTS = ['none', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'kenburns', 'random'];
+const TRANSITIONS = { '': 'Celle par défaut', fade: 'Fondu enchaîné', black: 'Fondu au noir', 'slide-left': 'Glissement vers la gauche', 'slide-up': 'Glissement vers le haut', zoom: 'Zoom', blur: 'Flou', none: 'Coupe franche' };
+const MOTION_LABELS = { kenburns: 'Ken Burns', 'zoom-in': 'Zoom avant', 'zoom-out': 'Zoom arrière', 'pan-left': 'Vers la gauche', 'pan-right': 'Vers la droite', 'pan-up': 'Vers le haut', 'pan-down': 'Vers le bas', random: 'Aléatoire', none: 'Fixe' };
+const FILTER_LABELS = { none: 'Aucun', warm: 'Chaleureux', cool: 'Frais', pop: 'Couleurs vives', vintage: 'Vintage', sepia: 'Sépia', noir: 'Noir et blanc', dramatic: 'Dramatique', dream: 'Rêveur', aquarelle: 'Aquarelle (photos)' };
 const FILTER_NAMES = ['none', 'sepia', 'noir', 'vintage', 'pop', 'dream', 'warm', 'cool', 'dramatic', 'aquarelle'];
 const FILTERS = {
   none: { css: '' },
@@ -162,6 +165,8 @@ function cleanEntry(it, base = {}, type = 'image') {
     filter: FILTER_NAMES.includes(pick('filter', '')) ? pick('filter') : 'none',
     watermark: !!pick('watermark', true),
     every: Math.min(10, Math.max(1, Math.round(Number(pick('every', 1)) || 1))),
+    transition: TRANSITIONS[pick('transition', '')] !== undefined ? pick('transition', '') : '',
+    transDur: Math.min(5, Math.max(0, Number(pick('transDur', 0)) || 0)),
     schedule: cleanSchedule(pick('schedule', {})),
   };
 }

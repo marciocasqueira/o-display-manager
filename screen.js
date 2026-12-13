@@ -71,11 +71,15 @@ const Screen = (() => {
     clearTimeout(timer); clearTimeout(watchdog); clearTimeout(fallbackTimer);
     paused = false;
     const g = ++gen;
-    const s = settings(), fadeS = s.transition === 'none' ? 0 : (s.transitionDuration ?? 1);
+    // Transition propre au média, sinon celle des réglages
+    const s = settings(), tr = item.transition || (s.transition === 'none' ? 'none' : (s.transition || 'fade'));
+    const fadeS = tr === 'none' ? 0 : (item.transition && item.transDur ? item.transDur : (s.transitionDuration ?? 1));
     const nextId = active === 'A' ? 'B' : 'A', layer = $('#' + nextId), prev = $('#' + active);
     stopLayer(layer);
-    layer.className = 'layer';
-    layer.style.transition = `opacity ${fadeS}s ease`;
+    layer.className = 'layer'; delete layer.dataset.out; layer.dataset.tr = tr; prev.dataset.out = tr; delete prev.dataset.tr;
+    const half = tr === 'black' ? fadeS / 2 : 0;
+    layer.style.transition = `opacity ${fadeS - half}s ease ${half}s, transform ${fadeS}s cubic-bezier(.2,.7,.2,1), filter ${fadeS}s ease`;
+    prev.style.transition = `opacity ${tr === 'black' ? half : fadeS}s ease, transform ${fadeS}s cubic-bezier(.2,.7,.2,1), filter ${fadeS}s ease`;
     let f = FILTERS[item.filter] || FILTERS.none;
     if (f.imageOnly && item.type !== 'image') f = FILTERS.none;
     if (f.cls) layer.classList.add(f.cls);

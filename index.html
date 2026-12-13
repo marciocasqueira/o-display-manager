@@ -337,6 +337,14 @@
   body.screen.idle { cursor: none; }
   .layer { position: absolute; inset: 0; opacity: 0; overflow: hidden; background: #000; }
   .layer.show { opacity: 1; z-index: 2; }
+  /* Transitions entre médias */
+  .layer[data-tr="slide-left"]:not(.show) { transform: translateX(100%); opacity: 1; }
+  .layer[data-out="slide-left"]:not(.show) { transform: translateX(-100%); opacity: 1; }
+  .layer[data-tr="slide-up"]:not(.show) { transform: translateY(100%); opacity: 1; }
+  .layer[data-out="slide-up"]:not(.show) { transform: translateY(-100%); opacity: 1; }
+  .layer[data-tr="zoom"]:not(.show) { transform: scale(1.18); }
+  .layer[data-out="zoom"]:not(.show) { transform: scale(.92); }
+  .layer[data-tr="blur"]:not(.show), .layer[data-out="blur"]:not(.show) { filter: blur(30px); }
   .layer video { width: 100%; height: 100%; object-fit: contain; background: #000; }
   .layer .photo { position: absolute; inset: 0; background-size: cover; background-position: center; will-change: transform; }
   .layer .backdrop { position: absolute; inset: -40px; background-size: cover; background-position: center; filter: blur(30px) brightness(.5); }
@@ -382,6 +390,12 @@
 .ip .tm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--sub)}
 .ip .tm input,.ip .tm select{font-size:12px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:var(--card);color:var(--text)}
 .ip .tm input[type=date]{width:140px}.ip .tm input[type=time]{width:118px}.ip .tm{display:grid;grid-template-columns:auto auto auto auto;row-gap:6px}.ip .tm select{grid-column:span 2}
+.ip .fx{grid-column:4/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding-top:8px;margin-top:2px;border-top:1px dashed var(--line);font-size:12px;color:var(--sub)}
+.ip .fx .fxl{font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:10.5px;color:var(--gold,var(--blue))}
+.ip .fx label{display:flex;align-items:center;gap:6px}
+.ip .fx select{font-size:12px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:var(--card);color:var(--text,var(--ink))}
+.ip .fx .btn.sm{padding:4px 10px;font-size:12px;min-height:0}
+.ip .fx .fxwm{margin-left:auto}
 .ip .sw2{width:40px;height:24px;border-radius:12px;border:0;background:var(--fill,#ccc);position:relative;cursor:pointer}
 .ip .sw2::after{content:'';position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .ip .sw2.on{background:var(--green)}.ip .sw2.on::after{left:18px}
@@ -789,6 +803,10 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
               <option value="pan-left">Vers la gauche</option><option value="pan-right">Vers la droite</option><option value="pan-up">Vers le haut</option><option value="pan-down">Vers le bas</option>
               <option value="random">Aléatoire</option><option value="none">Fixe</option>
             </select></label>
+        </div>
+        <div class="grid2">
+          <label class="field">Transition d’entrée<select id="dTrans"></select></label>
+          <label class="field">Durée de la transition (s)<input type="number" id="dTransDur" min="0.2" max="5" step="0.1" placeholder="par défaut"></label>
         </div>
         <div class="grid2">
           <label class="field">Effet
