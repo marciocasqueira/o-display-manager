@@ -287,6 +287,8 @@ const Screen = (() => {
         else if (m.action === 'prev') prev();
         else if (m.action === 'pause') togglePause();
         else if (m.action === 'reload') location.reload();
+        // Seul le bouton « Fermer la fenêtre de diffusion » ferme cette fenêtre
+        else if (m.action === 'close-window' && m.screen === screenId) { bus.postMessage({ type: 'closed', screen: screenId }); window.close(); }
         else if (m.action === 'play') { const e2 = myItems().find(x => x.uid === m.id); const r = e2 && resolveEntry(e2); if (r) play(r); }
       }
     });

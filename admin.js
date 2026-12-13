@@ -692,24 +692,30 @@ const Admin = (() => {
   function heroHtml(sc, small, dyn = true) {
     const l = liveOf(sc.id), it = l && l.info.item;
     if (!l) return `<div class="hero ${small ? 'sm' : ''}"><div class="empty"><b>${esc(sc.name)} n’est pas connecté</b><span>Tu peux déjà lui attribuer une playlist : il la diffusera dès qu’il sera ouvert.</span><button class="btn primary" data-open="${esc(sc.id)}">Ouvrir sur ce PC</button></div></div>`;
-    const img = it && it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url;
+    const img = it ? (it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url) : '';
     const info = l.info, pct = info.progress != null ? Math.round(info.progress * 100) : null;
-    const meta = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : 'Rien n’est programmé en ce moment';
-    return `<div class="hero ${small ? 'sm' : ''}">${img ? `<img class="shot" src="${dyn ? img : ''}" alt="">` : ''}<div class="shade"></div>
+    const meta = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : sc.stopped ? 'Diffusion arrêtée' : 'Rien n’est programmé en ce moment';
+    return `<div class="hero ${small ? 'sm' : ''}">${img ? `<img class="shot" src="${dyn ? img : ''}" alt="">` : '<div class="fbmini"></div>'}<div class="shade"></div>
       <div class="pill ${info.paused ? 'paused' : ''}"><i></i>${info.paused ? 'En pause' : 'En direct'}${small ? ' · ' + esc(sc.name) : ''}</div>
       <div class="cap"><div class="t"><b>${esc(it ? it.name : 'Écran d’attente')}</b><span>${dyn ? esc(meta) : ''}</span>${pct != null ? `<div class="prog"><i style="width:${dyn ? pct : 0}%"></i></div>` : ''}</div>
-      <button class="glass" data-cmd="prev" data-sc="${esc(sc.id)}" aria-label="Élément précédent">${ICON.prev}</button>
+      ${it ? `<button class="glass" data-cmd="prev" data-sc="${esc(sc.id)}" aria-label="Élément précédent">${ICON.prev}</button>` : ''}
       ${it ? `<button class="glass" data-cmd="pause" data-sc="${esc(sc.id)}" aria-label="${info.paused ? 'Reprendre' : 'Pause'}">${info.paused ? ICON.play : ICON.pause}</button>` : ''}
-      <button class="glass" data-cmd="next" data-sc="${esc(sc.id)}" aria-label="Élément suivant">${ICON.next}</button></div></div>`;
+      ${it ? `<button class="glass" data-cmd="next" data-sc="${esc(sc.id)}" aria-label="Élément suivant">${ICON.next}</button>` : ''}</div></div>`;
   }
   // Met à jour un « héros » sans recréer ses boutons : seules l'image, la durée et la barre bougent chaque seconde
+  // Aperçu de l'écran d'attente dans le bandeau « En direct » (l'écran ne diffuse aucun média)
+  async function paintFbMini(el) {
+    const s = state.settings, fi = s.fallback && s.fallback.image; let u = '';
+    if (fi) { try { u = await thumbUrl(fi); } catch {} }
+    if (el.isConnected) paintFallback(el, s, u, 'cqw');
+  }
   function patchHero(box, sc, small) {
     const key = heroHtml(sc, small, false);
-    if (box._key !== key) { box._key = key; box.innerHTML = heroHtml(sc, small); return; }
+    if (box._key !== key) { box._key = key; box.innerHTML = heroHtml(sc, small); const fm = box.querySelector('.fbmini'); if (fm) paintFbMini(fm); return; }
     const l = liveOf(sc.id); if (!l) return;
-    const it = l.info.item, info = l.info, img = it && it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url;
+    const it = l.info.item, info = l.info, img = it ? (it.type === 'youtube' ? ytThumb(it.youtubeId) : l.url) : '';
     const shot = box.querySelector('.shot'); if (shot && img && shot.getAttribute('src') !== img) shot.src = img;
-    const sp = box.querySelector('.cap .t span'); if (sp) sp.textContent = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : 'Rien n’est programmé en ce moment';
+    const sp = box.querySelector('.cap .t span'); if (sp) sp.textContent = it ? [typeName(it.type), info.dur ? fmtTime(info.pos) + ' sur ' + fmtTime(info.dur) : ''].filter(Boolean).join(' · ') : sc.stopped ? 'Diffusion arrêtée' : 'Rien n’est programmé en ce moment';
     const pr = box.querySelector('.prog i'); if (pr && info.progress != null) pr.style.width = Math.round(info.progress * 100) + '%';
   }
   document.addEventListener('click', e => {
@@ -760,6 +766,7 @@ const Admin = (() => {
     $('#scPlSel').value = sc.playlistId || '';
     const p = activePlaylist(sc), nsl = (sc.slots || []).length, asl = activeSlot(sc);
     $('#scSlots').textContent = nsl ? `${nsl} créneau${nsl > 1 ? 'x' : ''} : ` + sc.slots.map(x => { const q = playlistById(x.playlistId); return (q ? '« ' + q.name + ' » ' : '') + ODSchedule.describe({ schedule: x }).toLowerCase(); }).join(' ; ') : 'Aucun : la playlist attribuée passe tout le temps.';
+    { const on = !!liveOf(sc.id); $('#scOpen').hidden = on; $('#scClose').hidden = !on; }
     $('#scStop').textContent = sc.stopped ? '▶ Reprendre la diffusion' : '■ Arrêter la diffusion'; $('#scStop').className = 'btn ' + (sc.stopped ? 'resumeb' : 'stopb');
     $('#scStop').title = sc.stopped ? 'L’écran reprend sa playlist et ses créneaux' : 'L’écran passe tout de suite sur l’écran d’attente';
     $('#scNowTitle').textContent = sc.stopped ? 'Diffusion arrêtée : écran d’attente' : p ? `En ce moment : « ${p.name} »${asl ? ' (créneau programmé)' : ''}` : 'En ce moment : écran d’attente';
@@ -776,6 +783,7 @@ const Admin = (() => {
   $('#scGoPlan').onclick = () => go({ type: 'planning' });
   $('#scEditPl').onclick = () => { const p = activePlaylist(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
   $('#scOpen').onclick = () => openScreen(curScreen().id);
+  $('#scClose').onclick = () => { const sc = curScreen(); if (!sc) return; bus.postMessage({ type: 'cmd', screen: sc.id, action: 'close-window' }); toast('Fenêtre de diffusion de « ' + sc.name + ' » fermée'); };
   $('#scStop').onclick = () => { const sc = curScreen(); if (!sc) return; sc.stopped = !sc.stopped; save(sc.stopped ? 'Diffusion arrêtée : « ' + sc.name + ' » affiche l’écran d’attente' : 'Diffusion reprise sur « ' + sc.name + ' »'); };
   $('#scOptions').onclick = () => {
     const sc = curScreen(); $('#scName').value = sc.name; $('#scNumIn').value = sc.num;
@@ -2396,6 +2404,7 @@ const Admin = (() => {
     const m = e.data || {};
     if ($('#app').hidden) return;
     if (m.type === 'live') { setLive(m.info, m.blob); if (Date.now() - lastLive > 900) { lastLive = Date.now(); refreshLive(); } }
+    else if (m.type === 'closed') { const o = live.get(m.screen); if (o && o.url) URL.revokeObjectURL(o.url); live.delete(m.screen); refreshLive(); render(); }
     else if (m.type === 'cache') { Cache.status = m.status; showCache(m.status); copyPanel(m.status); }
     else if (m.type === 'state' && state && m.state.rev > state.rev) { state = normalize(m.state); if (view.type !== 'effects') render(); }
   });
