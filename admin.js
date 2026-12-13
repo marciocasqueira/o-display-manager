@@ -229,13 +229,12 @@ const Admin = (() => {
     if (!soc.fb && !soc.ig) w.push('Choisis au moins un réseau.');
     if (soc.ig && !m) w.push('Instagram exige une photo ou une vidéo.');
     if (soc.ig && m && m.type === 'youtube') w.push('Instagram n’accepte pas les liens YouTube.');
-    if (soc.ig && m && m.type === 'video' && !/\.(mp4|mov)$/i.test(m.file || '')) w.push('Instagram n’accepte que les vidéos MP4 ou MOV (pas le WebM).');
     if (soc.ig && kind === 'image' && soc.format === 'original') w.push('Pour Instagram, choisis un format (le format « Original » n’est permis que sur Facebook).');
     if (soc.ig && soc.story && kind === 'image' && soc.format !== 'story') w.push('Pour une story, le format 9:16 est conseillé.');
     if (soc.ig && soc.caption.length > IG_MAX) w.push(`Texte trop long pour Instagram (${soc.caption.length} / ${IG_MAX} caractères).`);
     if (soc.ig && hashCount(soc.caption) > IG_TAGS) w.push(`Trop de hashtags pour Instagram (${hashCount(soc.caption)} / ${IG_TAGS}).`);
     if (!m && !soc.caption.trim()) w.push('Écris un texte ou choisis un média.');
-    if (m && m.type === 'video' && m.edits && JSON.stringify(cleanEdits(m.edits)) !== JSON.stringify(cleanEdits(DEFAULT_EDITS))) w.push('Les retouches d’une vidéo (coupe, couleurs, texte) ne sont pas appliquées sur les réseaux : c’est la vidéo d’origine qui part.');
+    if (m && m.type === 'video' && soc.fb && m.edits && JSON.stringify(cleanEdits(m.edits)) !== JSON.stringify(cleanEdits(DEFAULT_EDITS))) w.push('Sur Facebook, c’est la vidéo d’origine qui part (sans tes retouches). Pour envoyer la version retouchée, utilise « Enregistrer le passage comme nouvelle vidéo » dans l’Atelier, puis publie ce nouveau fichier.');
     if (soc.mode === 'later') {
       const t = new Date(soc.when).getTime();
       if (!soc.when || isNaN(t)) w.push('Choisis la date et l’heure de publication.');
@@ -370,16 +369,25 @@ const Admin = (() => {
     if (ok) { soc.caption = ''; soc.subject = ''; soc.details = ''; soc.mode = 'now'; }
     go({ type: 'social', stab: 'posts' });
   }
-  async function postFile(post, net) {
+  async function postFile(post, net, st) {
     const m = libItem(post.ref); if (!m) throw new Error('Média introuvable dans la bibliothèque');
     if (m.type === 'image') { const fmt = post.format === 'original' && net === 'instagram' ? 'portrait' : (post.story && net === 'instagram' ? 'story' : post.format); return prepImage(m, fmt, post.fit, post.logo); }
-    const f = await libFile(m.file); return new File([f], m.file, { type: f.type || 'video/mp4' });
+    const f = await libFile(m.file), base = (m.file.split('/').pop() || 'video').replace(/\.[^.]+$/, '');
+    // Conversion transparente pour Instagram : MP4 (H.264), 1080p, avec les retouches, si le fichier n'y est pas déjà adapté
+    const hasEdits = m.edits && JSON.stringify(cleanEdits(m.edits)) !== JSON.stringify(cleanEdits(DEFAULT_EDITS));
+    if (net === 'instagram' && (!/\.(mp4|mov)$/i.test(m.file) || f.size > 300e6 || hasEdits)) {
+      st && st('Préparation de la vidéo pour Instagram (conversion en MP4)…');
+      const out = await renderVideo(f, { edits: m.edits, height: 1080, bitrate: 8e6, mp4: true, onProgress: p => st && st('Conversion en MP4 pour Instagram… ' + Math.round(p * 100) + ' %') });
+      if (out.ext !== 'mp4') throw new Error('Ce navigateur ne sait pas produire de MP4 : mets Chrome ou Edge à jour');
+      return new File([out.blob], base + '.mp4', { type: 'video/mp4' });
+    }
+    return new File([f], base + (f.name.match(/\.[^.]+$/) || ['.mp4'])[0], { type: f.type || 'video/mp4' });
   }
   async function runNet(post, net, page, st, when) {
     const n = post.nets[net];
     try {
       n.status = 'en cours';
-      const file = post.ref ? await postFile(post, net) : null;
+      const file = post.ref ? await postFile(post, net, st) : null;
       st && st(net === 'facebook' ? 'Envoi vers Facebook…' : 'Envoi vers Instagram…');
       const r = net === 'facebook' ? await META.publishFacebook(page, { file, kind: post.kind, caption: post.caption, when })
         : await META.publishInstagram(page, { file, kind: post.kind, caption: post.caption, story: post.story }, st);
@@ -1475,11 +1483,17 @@ const Admin = (() => {
               <button type="button" class="btn primary" id="fxVidGo">🎬 Créer la vidéo</button>
               <div class="subt" id="fxVidStatus" style="margin:0"></div>
             </div></details>
-            <details class="tool"><summary>Exporter</summary><div class="in"><div class="subt" style="margin:0">Crée un vrai fichier image avec les retouches (sans le texte ni le cadrage).</div><button type="button" class="btn" id="fxExport">Exporter en JPG dans la bibliothèque</button></div></details>` : ''}
+            <details class="tool"><summary>Exporter</summary><div class="in"><div class="subt" style="margin:0">Crée un vrai fichier image avec les retouches (sans le texte ni le cadrage).</div><button type="button" class="btn" id="fxExport">Exporter en JPG dans la bibliothèque</button></div></details>` : `<details class="tool" open><summary>Enregistrer le passage comme nouvelle vidéo</summary><div class="in">
+              <div class="subt" style="margin:0">Crée un vrai fichier, plus léger, avec le passage choisi et tes retouches (couleurs, cadrage, texte, fondus, vitesse). L’original n’est pas touché.</div>
+              <label class="field">Format<select id="fxRecFmt">${Object.entries(REC_FORMATS).map(([k, f]) => `<option value="${k}" ${k === '1080' ? 'selected' : ''}>${f[0]}${k === '1080' ? ' (recommandé pour l’écran)' : ''}</option>`).join('')}</select></label>
+              <div class="subt" id="fxRecInfo" style="margin:0"></div>
+              <div class="row" style="gap:8px"><button type="button" class="btn primary" id="fxRec">Enregistrer le passage</button><button type="button" class="btn" id="fxRecStop" hidden>Annuler</button></div>
+              <div class="cb-bar" id="fxRecBar" hidden><i style="width:0%"></i></div><div class="subt" id="fxRecSt" style="margin:0"></div>
+            </div></details>`}
           </div>
         </div>`;
       fillAll($('#fxStrip'));
-      bindValues(); buildStage(); vidCost();
+      bindValues(); buildStage(); vidCost(); recInfo();
     }
     function bindValues() {
       root().querySelectorAll('[data-k]').forEach(el => {
@@ -1527,7 +1541,7 @@ const Admin = (() => {
       tl.querySelector('[data-h=in]').style.left = a + '%'; tl.querySelector('[data-h=out]').style.left = b + '%';
       tl.querySelector('.ph').style.left = (media.currentTime / dur * 100) + '%';
       $('#fxTime').textContent = fmtTimeFine(media.currentTime) + ' / ' + fmtTimeFine(dur);
-      const kept = (ed.trimEnd || dur) - ed.trimStart;
+      const kept = (ed.trimEnd || dur) - ed.trimStart; recInfo();
       $('#fxTrimInfo').textContent = `Gardé : de ${fmtTimeFine(ed.trimStart)} à ${fmtTimeFine(ed.trimEnd || dur)} · durée ${fmtTimeFine(kept / (ed.speed || 1))}${ed.trimStart || ed.trimEnd ? '' : ' (vidéo entière)'}`;
       const pb = $('#fxPlay'); if (pb) pb.textContent = media.paused ? '▶' : '❚❚';
     }
@@ -1556,6 +1570,8 @@ const Admin = (() => {
       if (t.id === 'fxExport') return exportPhoto();
       const mo = t.closest('[data-motion]'); if (mo) { $('#fxVidPrompt').value = AI.MOTIONS.find(m => m.id === mo.dataset.motion).prompt; return; }
       if (t.id === 'fxVidGo') return aiVideo();
+      if (t.id === 'fxRec') return recPassage();
+      if (t.id === 'fxRecStop') { if (recAbort) recAbort.abort(); return; }
     });
     // Poignées de coupe sur la frise
     root().addEventListener('pointerdown', e => {
@@ -1608,7 +1624,28 @@ const Admin = (() => {
     }
     const vidCost = () => { const el = $('#fxVidCost'); if (!el) return; const r = AI.VIDEO_RATE[$('#fxVidRes').value] || 0.1; el.textContent = `Coût estimé : environ ${(r * 8).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $ (${r.toLocaleString('fr-FR')} $ par seconde). Compte 1 à 3 minutes.`; };
     root().addEventListener('change', e => { if (e.target.id === 'fxVidRes') vidCost(); });
-    let vidBusy = false;
+    let vidBusy = false, recAbort = null;
+    function recInfo() {
+      const el = $('#fxRecInfo'); if (!el || !src || src.type !== 'video') return;
+      const d = Math.max(0, ((ed.trimEnd || dur || 0) - ed.trimStart) / (ed.speed || 1)), mime = recMime(+($('#fxRecFmt') || {}).value || 1080);
+      el.innerHTML = `Passage de <b>${fmtTime(d)}</b> · l’enregistrement se fait en temps réel (environ ${fmtTime(d)}) · fichier ${mime.includes('mp4') ? 'MP4' : 'WebM'}. Garde cette fenêtre au premier plan pendant l’enregistrement.`;
+    }
+    root().addEventListener('change', e => { if (e.target.id === 'fxRecFmt') recInfo(); });
+    async function recPassage() {
+      if (recAbort) return;
+      const fmt = REC_FORMATS[$('#fxRecFmt').value] || REC_FORMATS['1080'], st = $('#fxRecSt'), bar = $('#fxRecBar');
+      recAbort = new AbortController(); $('#fxRec').disabled = true; $('#fxRecStop').hidden = false; bar.hidden = false;
+      try {
+        const file = await libFile(src.file);
+        const out = await renderVideo(file, { edits: ed, height: fmt[1], bitrate: fmt[2], signal: recAbort.signal, onProgress: p => { const b = $('#fxRecBar'); if (b) b.firstElementChild.style.width = Math.round(p * 100) + '%'; const s2 = $('#fxRecSt'); if (s2) s2.textContent = 'Enregistrement… ' + Math.round(p * 100) + ' %'; } });
+        const name = `${src.name.replace(/[\\/:*?"<>|]/g, '-')} (extrait ${fmt[1] === 2160 ? '4K' : fmt[1] + 'p'}).${out.ext}`;
+        const it = await addFile(out.blob, name);
+        const msg = `Nouvelle vidéo ajoutée à la bibliothèque : ${name} (${fmtSize(out.blob.size)}).`;
+        toast(msg); const s2 = $('#fxRecSt'); if (s2) s2.textContent = msg;
+        if (it && view.type === 'effects') { src = it; view.fxId = it.id; render(); }
+      } catch (er) { const s2 = $('#fxRecSt'); if (s2) s2.textContent = '⚠ ' + er.message; }
+      finally { recAbort = null; const b = $('#fxRec'); if (b) b.disabled = false; const s3 = $('#fxRecStop'); if (s3) s3.hidden = true; }
+    }
     async function aiVideo() {
       const st = $('#fxVidStatus');
       if (!AI.ready('google')) return toast('Ajoute d’abord ta clé Google (Gemini) dans Paramètres › Intelligence artificielle');

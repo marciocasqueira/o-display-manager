@@ -187,6 +187,65 @@ function editOverlays(e, unit = 'vw') {
   return out;
 }
 
+// ---------- Enregistrement d'une vidéo (extrait, retouches, autre définition, MP4 si possible) ----------
+// En temps réel dans le navigateur : la durée de l'enregistrement = la durée du passage.
+const REC_FORMATS = { '2160': ['4K · 30 i/s', 2160, 25e6], '1080': ['1080p · 30 i/s', 1080, 8e6], '720': ['720p · 30 i/s (léger)', 720, 4e6] };
+function recMime(h, wantMp4 = true) {
+  const mp4 = [h > 1080 ? 'video/mp4;codecs=avc1.640033,mp4a.40.2' : 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'];
+  const webm = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return (wantMp4 ? [...mp4, ...webm] : [...webm, ...mp4]).find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+async function renderVideo(file, o = {}) {
+  const e = o.edits ? cleanEdits(o.edits) : null, fps = o.fps || 30;
+  const url = URL.createObjectURL(file), v = document.createElement('video');
+  v.src = url; v.playsInline = true; v.preload = 'auto';
+  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('Vidéo illisible par le navigateur')); });
+  const dur = v.duration || 0, start = Math.max(0, e ? e.trimStart : 0), end = Math.min(dur, e && e.trimEnd ? e.trimEnd : dur);
+  if (end - start < 0.3) throw new Error('Passage trop court');
+  // Définition : le petit côté vaut la cible (jamais d'agrandissement)
+  const short = Math.min(v.videoWidth, v.videoHeight), k = Math.min(1, (o.height || 1080) / short);
+  const W = Math.round(v.videoWidth * k / 2) * 2, H = Math.round(v.videoHeight * k / 2) * 2;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const mime = o.mime || recMime(Math.min(W, H), o.mp4 !== false); if (!mime) throw new Error('Ce navigateur ne sait pas enregistrer de vidéo');
+  const stream = c.captureStream(fps);
+  let actx = null;
+  if (!(e && e.mute)) { try { actx = new AudioContext(); const s = actx.createMediaElementSource(v), d = actx.createMediaStreamDestination(); s.connect(d); d.stream.getAudioTracks().forEach(t => stream.addTrack(t)); await actx.resume(); } catch { actx = null; } }
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: o.bitrate || 8e6, audioBitsPerSecond: 160000 });
+  const chunks = []; rec.ondataavailable = ev => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+  const filt = e ? (editsFilter(e, true, H / 1080) || 'none') : 'none', t = e && e.text && e.text.content ? e.text : null;
+  function draw() {
+    x.save(); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.filter = filt;
+    if (e) { x.translate(W / 2, H / 2); x.scale(e.zoom / 100, e.zoom / 100); x.translate(e.panX / 100 * W, e.panY / 100 * H); if (e.flip) x.scale(-1, 1); x.translate(-W / 2, -H / 2); }
+    x.drawImage(v, 0, 0, W, H); x.restore();
+    if (e && e.vignette) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.7 - e.vignette * 0.004) / 2, W / 2, H / 2, Math.hypot(W, H) / 2); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${Math.min(0.85, e.vignette / 100)})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    if (t) {
+      const fs = t.size / 100 * W; x.font = `${t.font === 'script' ? 400 : 700} ${fs}px ${TEXT_FONTS[t.font]}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const y = t.pos === 'top' ? H * 0.06 + fs * 0.6 : t.pos === 'center' ? H / 2 : H * 0.93 - fs * 0.6;
+      if (t.style === 'band') { const w = x.measureText(t.content).width + fs * 1.4; x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect((W - w) / 2, y - fs * 0.75, w, fs * 1.5); }
+      if (t.style === 'shadow') { x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = fs * 0.25; x.shadowOffsetY = fs * 0.05; }
+      x.fillStyle = t.color; x.fillText(t.content, W / 2, y, W * 0.9); x.shadowColor = 'transparent';
+    }
+    if (e && (e.fadeIn || e.fadeOut)) { const ct = v.currentTime; let a = 0; if (e.fadeIn && ct - start < e.fadeIn) a = 1 - (ct - start) / e.fadeIn; if (e.fadeOut && end - ct < e.fadeOut) a = Math.max(a, 1 - (end - ct) / e.fadeOut); if (a > 0) { x.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; x.fillRect(0, 0, W, H); } }
+  }
+  v.currentTime = start; await new Promise(r => { v.onseeked = r; });
+  v.playbackRate = e ? e.speed || 1 : 1;
+  draw();
+  return new Promise((resolve, reject) => {
+    let stopped = false, iv = null;
+    const finish = () => { if (stopped) return; stopped = true; clearInterval(iv); v.pause(); try { rec.stop(); } catch {} };
+    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); if (actx) actx.close().catch(() => {}); URL.revokeObjectURL(url); resolve({ blob: new Blob(chunks, { type: mime.split(';')[0] }), mime, width: W, height: H, ext: mime.includes('mp4') ? 'mp4' : 'webm' }); };
+    // Image après image (et rattrapage par minuterie si la fenêtre passe en arrière-plan)
+    const check = () => { if (o.onProgress) o.onProgress(Math.min(1, (v.currentTime - start) / (end - start))); if (v.currentTime >= end - 0.02 || v.ended) finish(); };
+    const tick = () => { if (stopped) return; draw(); check(); if (!stopped && v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); };
+    // minuterie de secours : fenêtre en arrière-plan ou navigateur sans requestVideoFrameCallback
+    const backup = () => { if (stopped) return; if (document.hidden || !v.requestVideoFrameCallback) draw(); check(); };
+    v.onended = finish;
+    if (o.signal) o.signal.addEventListener('abort', () => { finish(); reject(new Error('Enregistrement annulé')); });
+    rec.start(1000);
+    v.play().then(() => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(tick); iv = setInterval(backup, 1000 / fps); }).catch(err => { finish(); reject(new Error('Lecture impossible : ' + err.message)); });
+  });
+}
+
 // Écran d'attente : fond, image et texte (unit : vw sur l'écran, cqw dans un aperçu)
 // ---------- Filigranes (plusieurs logos / QR codes superposés à l'écran) ----------
 const OV_POS = { 'top-left': 'En haut à gauche', 'top-center': 'En haut au centre', 'top-right': 'En haut à droite', 'middle-left': 'Au milieu à gauche', center: 'Au centre', 'middle-right': 'Au milieu à droite', 'bottom-left': 'En bas à gauche', 'bottom-center': 'En bas au centre', 'bottom-right': 'En bas à droite' };

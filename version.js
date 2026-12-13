@@ -56,6 +56,7 @@ const EVENTS = [
   ['F', 'Médias : sélection multiple (retirer, ajouter à une playlist)'], ['R', 'Vignettes mémorisées sur ce PC : le NAS n’est plus sollicité, plus d’images noires'],
   ['R', 'Fenêtre « Où sont ces fichiers ? » plus claire'],
   ['R', 'Fichiers de ce PC : ajoutés sans choisir de dossier, rien n’est copié ni déplacé'],
+  ['F', 'Atelier : enregistrer un passage comme nouvelle vidéo (4K, 1080p, 720p)'], ['F', 'Instagram : conversion automatique en MP4'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
