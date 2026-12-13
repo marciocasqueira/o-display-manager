@@ -114,7 +114,7 @@ const Admin = (() => {
   // =====================================================================
   const inb = { acc: null, items: null, sel: new Set(), err: '', busy: false, missing: false };
   const fmtSize = n => n > 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' Go' : n > 1e6 ? Math.round(n / 1e6) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
-  const isMediaName = n => /\.(jpe?g|png|webp|gif|heic|heif|mp4|mov|m4v|webm|mkv)$/i.test(n);
+  const isMediaName = n => /\.(jpe?g|png|webp|gif|heic|heif|pdf|mp4|mov|m4v|webm|mkv)$/i.test(n);
   async function inboxLoad() {
     inb.err = ''; inb.missing = false;
     try {
@@ -182,7 +182,7 @@ const Admin = (() => {
       } catch (er) { toast('Import impossible : ' + i.name + ' (' + er.message + ')'); }
     }
     inb.busy = false; inb.sel.clear();
-    await syncLibrary(); await save(done.length + ' fichier' + (done.length > 1 ? 's' : '') + ' importé' + (done.length > 1 ? 's' : ''));
+    await syncLibrary(); pdfExpand(); await save(done.length + ' fichier' + (done.length > 1 ? 's' : '') + ' importé' + (done.length > 1 ? 's' : ''));
     await renderInbox(true);
     const ids = done.map(n => (state.library.find(l => l.file === n) || {}).id).filter(Boolean);
     const d = $('#inDone'); if (d && ids.length) d.innerHTML = `<div class="inbar"><b>✓ ${ids.length} importé${ids.length > 1 ? 's' : ''}</b><span style="flex:1"></span>
@@ -1182,7 +1182,7 @@ const Admin = (() => {
     $('#folderLine').textContent = 'Dossier : ' + lib.name;
     $('#library').innerHTML = list.length ? list.map(l => {
       const on = playlistsOfItem(l.id).map(p => p.name);
-      return `<button class="card ${libSel.has(l.id) ? 'sel' : ''}" data-lib="${esc(l.id)}" aria-pressed="${libSelMode ? libSel.has(l.id) : ''}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}${isLink(l.file) ? '<span class="linkb" title="Fichier laissé dans son dossier sur ce PC (aucune copie)">Sur ce PC</span>' : ''}</div>
+      return `<button class="card ${libSel.has(l.id) ? 'sel' : ''}" data-lib="${esc(l.id)}" aria-pressed="${libSelMode ? libSel.has(l.id) : ''}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}${isPdf(l.file) ? `<span class="badge" style="left:8px;right:auto;top:8px;bottom:auto">PDF${l.pages > 1 ? ' · ' + (+(l.file.match(/#p(\d+)$/) || [0, 1])[1]) + '/' + l.pages : ''}</span>` : ''}${isLink(l.file) ? '<span class="linkb" title="Fichier laissé dans son dossier sur ce PC (aucune copie)">Sur ce PC</span>' : ''}</div>
         <span class="t">${esc(l.name)}</span><span class="s">${on.length ? 'Dans : ' + esc(on.join(', ')) : 'Dans aucune playlist'}</span></button>`;
     }).join('') : `<div class="empty-note" style="grid-column:1/-1">${f === 'all' ? 'Ta bibliothèque est vide. Glisse des fichiers ci-dessus ou copie-les dans le dossier.' : 'Rien dans cette catégorie.'}</div>`;
     fillAll($('#library')); paintSelBar();
@@ -1308,14 +1308,32 @@ const Admin = (() => {
       } catch { toast('Copie impossible : ' + file.name); }
       row.remove();
     }
-    await syncLibrary(); render(); toast('Import terminé');
+    await syncLibrary(); await pdfExpand(); render(); toast('Import terminé');
   }
   $('#file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
+  // ---- PDF : une image par page (la 1re page est ajoutée à l'import, les suivantes ici)
+  let pdfBusy = false;
+  async function pdfExpand() {
+    if (pdfBusy || !state) return; pdfBusy = true; let changed = false;
+    try {
+      for (const l of state.library.filter(x => isPdf(x.file) && /#p1$/i.test(x.file) && !x.pages)) {
+        let n = 1; try { n = await pdfPages(pdfBase(l.file)); } catch { l.pages = 1; l.pdfError = true; changed = true; continue; }
+        const base = pdfBase(l.file), nm = l.name.replace(/ – page 1\/\d+$/, '');
+        l.pages = n; if (n > 1) l.name = `${nm} – page 1/${n}`;
+        for (let p = 2; p <= n; p++) {
+          const f = base + '#p' + p; if (state.library.some(x => x.file === f) || (state.hiddenFiles || []).includes(f)) continue;
+          state.library.splice(state.library.indexOf(l) + p - 1, 0, { id: (l.id.startsWith(LINK) ? f : f), type: 'image', file: f, name: `${nm} – page ${p}/${n}`, pages: n, addedAt: l.addedAt });
+        }
+        changed = true;
+      }
+    } finally { pdfBusy = false; }
+    if (changed) { await save(); }
+  }
   // ---- Import sans copie : les fichiers déjà sur ce PC restent où ils sont (seuls ceux du NAS / réseau sont copiés)
   $('#importBtn').addEventListener('click', async e => {
     if (!window.showOpenFilePicker || e.target.id === 'file') return;
     e.preventDefault();
-    let hs; try { hs = await showOpenFilePicker({ multiple: true, id: 'odm-import', types: [{ description: 'Vidéos et photos', accept: { 'video/*': ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.ogv'], 'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'] } }] }); } catch { return; }
+    let hs; try { hs = await showOpenFilePicker({ multiple: true, id: 'odm-import', types: [{ description: 'Vidéos et photos', accept: { 'video/*': ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.ogv'], 'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'], 'application/pdf': ['.pdf'] } }] }); } catch { return; }
     importHandles(hs);
   });
   async function whereIs(fh) {
@@ -1325,7 +1343,7 @@ const Admin = (() => {
   async function addLinks(found) {
     let n = 0;
     for (const { d, path, name } of found) {
-      const id = LINK + d.id + '/' + path; if (!kindOf(name)) continue;
+      const id = LINK + d.id + '/' + path + (isPdf(name) ? '#p1' : ''); if (!kindOf(name)) continue;
       if (state.library.some(l => l.file === id)) continue;
       state.library.push({ id, type: kindOf(name), file: id, name: name.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); n++;
     }
@@ -1336,6 +1354,7 @@ const Admin = (() => {
     const found = [], outside = [];
     for (const h of hs) { if (!kindOf(h.name)) { toast('Format non pris en charge : ' + h.name); continue; } const w = await whereIs(h); w ? found.push({ ...w, name: h.name }) : outside.push(h); }
     const n = await addLinks(found);
+    if (n) pdfExpand();
     if (n) await save(n + ' fichier' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' sans copie (laissé' + (n > 1 ? 's' : '') + ' dans leur dossier)');
     if (!outside.length) { if (!n && found.length) toast('Déjà dans la bibliothèque'); return; }
     impPending = outside;
@@ -1355,10 +1374,11 @@ const Admin = (() => {
       if (dup) continue;
       const id = '@' + Math.random().toString(36).slice(2, 9);
       try { await kvSet('fh:' + id, h); } catch { toast('Impossible de mémoriser ' + h.name); continue; }
-      const file = LINK + id + '/' + h.name;
+      const file = LINK + id + '/' + h.name + (isPdf(h.name) ? '#p1' : '');
       state.library.push({ id: file, type: kindOf(h.name), file, name: h.name.replace(/\.[^.]+$/, ''), handleName: h.name, addedAt: new Date().toISOString() }); n++;
     }
     await save(n ? `${n} fichier${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} · laissé${n > 1 ? 's' : ''} à leur place, aucune copie` : 'Déjà dans la bibliothèque');
+    pdfExpand();
   };
   $('#impCopy').onclick = async () => { const hs = impPending; impPending = []; $('#impDlg').close(); const files = []; for (const h of hs) { try { files.push(await h.getFile()); } catch {} } importFiles(files); };
   // Glisser-déposer : on récupère les « poignées » de fichiers pour pouvoir les laisser en place
@@ -2259,6 +2279,7 @@ const Admin = (() => {
     state = await readConfig();
     await syncLibrary();
     if (state.format !== 3 || !state.updatedAt) await writeConfig();
+    setTimeout(pdfExpand, 800);
     // Retour au logo rectangulaire si la version 8.0 l'avait remplacé par le médaillon
     if (!lsGet('odm-brand-3')) { lsSet('odm-brand-3', '1'); if (state.settings.branding.logoLarge === 'builtin:medaillon' && lsGet('odm-brand-2')) { state.settings.branding.logoLarge = 'builtin:horizontal'; await writeConfig(); } }
     await loadDisplays(false);
@@ -2280,7 +2301,7 @@ const Admin = (() => {
     try {
       const f = await libFile(CONFIG);
       if (f.lastModified !== configStamp) { state = await readConfig(); render(); }
-      if (await syncLibrary()) { render(); Cache.run(); }
+      if (await syncLibrary()) { render(); Cache.run(); pdfExpand(); }
     } catch {}
   }, 15000);
   setInterval(() => { if (lib && !$('#app').hidden) pollRemoteLive(); }, 5000);

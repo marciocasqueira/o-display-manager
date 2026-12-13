@@ -57,6 +57,7 @@ const EVENTS = [
   ['R', 'Fenêtre « Où sont ces fichiers ? » plus claire'],
   ['R', 'Fichiers de ce PC : ajoutés sans choisir de dossier, rien n’est copié ni déplacé'],
   ['F', 'Atelier : enregistrer un passage comme nouvelle vidéo (4K, 1080p, 720p)'], ['F', 'Instagram : conversion automatique en MP4'],
+  ['F', 'PDF acceptés : chaque page devient une image'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

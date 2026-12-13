@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const CONFIG = 'odm-config.json';
 const LIVE_DIR = '_ecrans';
 const VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'];
-const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'];
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'pdf'];
 const EFFECTS = ['none', 'zoom-in', 'zoom-out', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'kenburns', 'random'];
 const FILTER_NAMES = ['none', 'sepia', 'noir', 'vintage', 'pop', 'dream', 'warm', 'cool', 'dramatic', 'aquarelle'];
 const FILTERS = {
@@ -83,8 +83,47 @@ async function linkFile(name) {
   let h = d.handle; for (const p of path.slice(0, -1)) h = await h.getDirectoryHandle(p);
   return (await h.getFileHandle(path[path.length - 1])).getFile();
 }
-async function libFile(name) { if (isLink(name)) return linkFile(name); return (await lib.getFileHandle(name)).getFile(); }
-async function libExists(name) { try { if (isLink(name)) { await linkFile(name); return true; } await lib.getFileHandle(name); return true; } catch { return false; } }
+async function rawFile(name) { if (isLink(name)) return linkFile(name); return (await lib.getFileHandle(name)).getFile(); }
+// ---------- PDF : chaque page est traitée comme une image (« menu.pdf#p2 » = page 2) ----------
+const PDF_PAGE = /#p(\d+)$/i;
+const isPdf = n => /\.pdf(#p\d+)?$/i.test(String(n || ''));
+const pdfBase = n => String(n).replace(PDF_PAGE, '');
+let pdfLib = null;
+function pdfjs() {
+  if (!pdfLib) pdfLib = import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href).then(m => { m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href; return m; });
+  return pdfLib;
+}
+const pdfDocs = new Map();
+async function pdfDoc(base) {
+  const f = await rawFile(base), key = base + '|' + f.size + '|' + f.lastModified;
+  if (!pdfDocs.has(key)) pdfDocs.set(key, (async () => {
+    const m = await pdfjs(), u = p => new URL('vendor/pdfjs/' + p, location.href).href;
+    return m.getDocument({ data: new Uint8Array(await f.arrayBuffer()), standardFontDataUrl: u('standard_fonts/'), cMapUrl: u('cmaps/'), cMapPacked: true, wasmUrl: u('wasm/'), iccUrl: u('iccs/') }).promise;
+  })());
+  return { doc: await pdfDocs.get(key), key };
+}
+async function pdfPages(base) { return (await pdfDoc(base)).doc.numPages; }
+const pdfRendered = new Map();
+// Rendu d'une page en JPEG (jusqu'à 3840 px de large), mémorisé sur ce PC
+async function pdfPageFile(name) {
+  const base = pdfBase(name), page = +(name.match(PDF_PAGE) || [0, 1])[1] || 1;
+  const { doc, key } = await pdfDoc(base), ck = 'pdfr:' + key + '|' + page;
+  if (pdfRendered.has(ck)) return pdfRendered.get(ck);
+  let blob = null; try { blob = await kvGet(ck); } catch {}
+  if (!blob) {
+    const pg = await doc.getPage(Math.min(page, doc.numPages)), vp1 = pg.getViewport({ scale: 1 });
+    const s = Math.min(3840 / vp1.width, 3840 / vp1.height, 8), vp = pg.getViewport({ scale: s });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const x = c.getContext('2d'); x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: x, viewport: vp, background: '#FFFFFF' }).promise;
+    blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    try { await kvSet(ck, blob); } catch {}
+  }
+  const file = new File([blob], base.split('/').pop().replace(/\.pdf$/i, '') + '-p' + page + '.jpg', { type: 'image/jpeg' });
+  pdfRendered.set(ck, file); return file;
+}
+async function libFile(name) { if (PDF_PAGE.test(name)) return pdfPageFile(name); return rawFile(name); }
+async function libExists(name) { name = pdfBase(name); try { if (isLink(name)) { await linkFile(name); return true; } await lib.getFileHandle(name); return true; } catch { return false; } }
 // Lecture : copie locale si elle est complète, sinon le fichier de la médiathèque.
 async function playFile(name) {
   if (cache && !isLink(name)) {
@@ -402,21 +441,21 @@ async function writeConfig() {
 // Ajoute à la médiathèque les fichiers présents dans le dossier, retire ceux qui ont disparu.
 async function syncLibrary() {
   const files = await listLibraryFiles(), have = new Set(files);
-  const known = new Set(state.library.filter(x => x.file).map(x => x.file));
+  const known = new Set(state.library.filter(x => x.file).map(x => pdfBase(x.file)));
   // un fichier versionné (retouche) d'un fichier lié reste valide aussi
   const hidden = new Set(state.hiddenFiles || []);
-  const stillHidden = [...hidden].filter(f => have.has(f));
+  const stillHidden = [...hidden].filter(f => have.has(pdfBase(f)));
   if (stillHidden.length !== hidden.size) state.hiddenFiles = stillHidden;
   let changed = false;
   const before = state.library.length;
-  state.library = state.library.filter(x => x.type === 'youtube' || isLink(x.file) || have.has(x.file));
+  state.library = state.library.filter(x => x.type === 'youtube' || isLink(x.file) || have.has(pdfBase(x.file)));
   if (state.library.length !== before) {
     changed = true;
     const ids = new Set(state.library.map(x => x.id));
     state.playlists.forEach(p => { p.items = p.items.filter(i => ids.has(i.ref)); });
   }
   for (const f of files.sort((a, b) => a.localeCompare(b, 'fr'))) {
-    if (!known.has(f) && !hidden.has(f)) { state.library.push({ id: f, type: kindOf(f), file: f, name: f.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); changed = true; }
+    if (!known.has(f) && !hidden.has(f) && !hidden.has(f + '#p1')) { const v = isPdf(f) ? f + '#p1' : f; state.library.push({ id: v, type: kindOf(f), file: v, name: f.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); changed = true; }
   }
   if (stillHidden.length !== hidden.size) changed = true;
   if (changed) await writeConfig();
