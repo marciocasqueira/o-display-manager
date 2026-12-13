@@ -7,6 +7,36 @@
 <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
 <script>try{var t=localStorage.getItem("odm-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
+<script>
+/* Garde-fou de démarrage : si l'appli ne s'affiche pas (fichiers d'une ancienne et d'une nouvelle version mélangés),
+   on vide le cache et on recharge une fois tout seul ; sinon un bouton « Recharger » apparaît. */
+(function () {
+  var errs = [];
+  window.addEventListener('error', function (e) { errs.push(e.message || String(e)); });
+  function hardReload() {
+    var p = [];
+    try { if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.update().catch(function () {}); })); })); } catch (e) {}
+    try { if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+    Promise.all(p).catch(function () {}).then(function () { var u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.toString()); });
+  }
+  window.ODMHardReload = hardReload;
+  setTimeout(function () {
+    if (/[?&]ecran=/.test(location.search)) return;
+    var shown = ['admin', 'app', 'welcome'].some(function (id) { var el = document.getElementById(id); return el && !el.hidden; });
+    if (shown) { try { sessionStorage.removeItem('odm-boot-retry'); if (/[?&]r=/.test(location.search)) { var u = new URL(location.href); u.searchParams.delete('r'); history.replaceState(history.state, '', u.toString()); } } catch (e) {} return; }
+    var tried = false; try { tried = sessionStorage.getItem('odm-boot-retry') === '1'; sessionStorage.setItem('odm-boot-retry', '1'); } catch (e) {}
+    if (!tried) return hardReload();
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;background:#F5F2EA;color:#1d1d1f;z-index:99999';
+    d.innerHTML = '<div style="max-width:460px;text-align:center;padding:24px"><div style="font-size:20px;font-weight:700;margin-bottom:10px">O Display Manager n’a pas pu démarrer</div>'
+      + '<div style="color:#666;margin-bottom:18px">Une mise à jour est sans doute en cours de diffusion. Attends une minute puis recharge.</div>'
+      + '<button id="odmRl" style="font:600 15px system-ui;padding:10px 22px;border-radius:10px;border:0;background:#9C7424;color:#fff;cursor:pointer">Recharger</button>'
+      + (errs.length ? '<div style="margin-top:18px;font-size:12px;color:#999;word-break:break-word">' + errs.slice(0, 3).join('<br>').replace(/</g, '&lt;') + '</div>' : '') + '</div>';
+    document.body.appendChild(d);
+    document.getElementById('odmRl').onclick = function () { try { sessionStorage.removeItem('odm-boot-retry'); } catch (e) {} hardReload(); };
+  }, 6000);
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1007,14 +1037,14 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
   </div>
 </div>
 
-<script src="schedule.js"></script>
-<script src="palettes.js"></script>
-<script src="logos.js"></script>
-<script src="version.js"></script>
-<script src="core.js"></script>
-<script src="connect.js"></script>
-<script src="screen.js"></script>
-<script src="admin.js"></script>
-<script src="boot.js"></script>
+<script src="schedule.js?v=53"></script>
+<script src="palettes.js?v=53"></script>
+<script src="logos.js?v=53"></script>
+<script src="version.js?v=53"></script>
+<script src="core.js?v=53"></script>
+<script src="connect.js?v=53"></script>
+<script src="screen.js?v=53"></script>
+<script src="admin.js?v=53"></script>
+<script src="boot.js?v=53"></script>
 </body>
 </html>
