@@ -548,13 +548,14 @@ const Admin = (() => {
   // Rubriques du menu (un clic = une page) et onglets à l'intérieur des pages
   const SETTINGS_SEC = { waiting: 'planning' };
   const secOf = v => ({ live: 'ecrans', screen: 'ecrans', planning: 'planning', plhours: 'planning', library: 'medias', inbox: 'medias', effects: 'medias', social: 'social', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage' })[v.type] || (v.type === 'settings' ? SETTINGS_SEC[v.tab] || 'parametres' : 'ecrans');
-  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, social: { type: 'social', stab: 'compose' }, habillage: { type: 'watermark' }, parametres: { type: 'settings', tab: 'output' } };
+  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, social: { type: 'social', stab: 'compose' }, habillage: { type: 'watermark', ovk: 'img' }, parametres: { type: 'settings', tab: 'output' } };
   const SEC_NAME = { ecrans: 'Écrans', planning: 'Planification', medias: 'Médias', playlists: 'Playlists', social: 'Réseaux sociaux', habillage: 'Habillage', parametres: 'Paramètres' };
   const TABS = {
     medias: [['Bibliothèque', { type: 'library' }], ['Arrivées du téléphone', { type: 'inbox' }], ['Atelier de retouche', { type: 'effects' }]],
+    habillage: [['Filigranes', { type: 'watermark', ovk: 'img' }], ['QR codes', { type: 'watermark', ovk: 'qr' }]],
     planning: [['Écrans et créneaux', { type: 'planning' }], ['Horaires des playlists', { type: 'plhours' }], ['Écran d’attente', { type: 'settings', tab: 'waiting' }]],
   };
-  const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab);
+  const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab) && (t.type !== 'watermark' || t.ovk === (v.ovk || 'img'));
   function renderTabs() {
     document.querySelectorAll('.view > .tabs').forEach(x => x.remove());
     const list = TABS[secOf(view)]; if (!list) return;
@@ -565,7 +566,7 @@ const Admin = (() => {
   }
   document.addEventListener('click', e => { const b = e.target.closest('.tabs [data-tabi]'); if (!b) return; const t = TABS[secOf(view)][+b.dataset.tabi]; if (t) go({ ...t[1] }); });
   // Historique de navigation : boutons Précédent / Suivant, Alt+← / Alt+→, boutons latéraux de la souris
-  const navKey = v => [v.type, v.type === 'settings' ? v.tab : '', ['screen', 'playlist'].includes(v.type) ? v.id : '', v.type === 'effects' ? v.fxId || '' : '', v.type === 'social' ? v.stab : ''].join('|');
+  const navKey = v => [v.type, v.type === 'settings' ? v.tab : '', ['screen', 'playlist'].includes(v.type) ? v.id : '', v.type === 'effects' ? v.fxId || '' : '', v.type === 'social' ? v.stab : '', v.type === 'watermark' ? v.ovk || 'img' : ''].join('|');
   let navPos = 0, navMax = 0;
   function go(v, fromHistory) {
     if (view.type === 'effects' && v.type && v.type !== 'effects') FX.leave();
@@ -576,7 +577,7 @@ const Admin = (() => {
     render();
     const after = navKey(view);
     if (!fromHistory && after !== before) {
-      const snap = { type: view.type, id: view.id, tab: view.tab, fxId: view.fxId, stab: view.stab };
+      const snap = { type: view.type, id: view.id, tab: view.tab, fxId: view.fxId, stab: view.stab, ovk: view.ovk };
       if (history.state && history.state.odm) { navPos++; navMax = navPos; history.pushState({ odm: snap, pos: navPos }, ''); }
       else { navPos = navMax = 0; history.replaceState({ odm: snap, pos: 0 }, ''); }
     }
@@ -624,11 +625,18 @@ const Admin = (() => {
   })();
   // Menu : la page s'ouvre dès l'appui (pas d'attente du relâchement), le clavier reste géré par « click »
   // Sous-rubriques de Paramètres, directement dans le menu
-  function goSet(btn) { if (btn.dataset.socTab) return go({ type: 'social', stab: btn.dataset.socTab }); go({ type: 'settings', tab: btn.dataset.setTab }); }
+  // Sous-menus des rubriques à onglets (Planification, Médias, Habillage), comme Réseaux sociaux et Paramètres
+  for (const [sec, list] of Object.entries(TABS)) {
+    const it = document.querySelector(`#menu .item[data-sec="${sec}"]`); if (!it || document.querySelector(`.subnav[data-subsec="${sec}"]`)) continue;
+    const d = document.createElement('div'); d.className = 'subnav'; d.dataset.subsec = sec;
+    d.innerHTML = list.map(([n], i) => `<button class="subitem" data-tabsec="${sec}" data-tabi="${i}">${n}</button>`).join('');
+    it.after(d);
+  }
+  function goSet(btn) { if (btn.dataset.tabsec) return go({ ...TABS[btn.dataset.tabsec][+btn.dataset.tabi][1] }); if (btn.dataset.socTab) return go({ type: 'social', stab: btn.dataset.socTab }); go({ type: 'settings', tab: btn.dataset.setTab }); }
   function goSec(btn) { const sec = btn.dataset.sec; if (secOf(view) === sec && TABS[sec]) return; go({ ...SEC_HOME[sec], id: null }); }
   const side = document.querySelector('.side');
-  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec], .subitem[data-set-tab], .subitem[data-soc-tab]'); if (!b) return; b._pd = Date.now(); (b.dataset.setTab || b.dataset.socTab) ? goSet(b) : goSec(b); });
-  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec], .subitem[data-set-tab], .subitem[data-soc-tab]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } (b.dataset.setTab || b.dataset.socTab) ? goSet(b) : goSec(b); });
+  side.addEventListener('pointerdown', e => { if (e.button !== 0) return; const b = e.target.closest('.item[data-sec], .subitem[data-set-tab], .subitem[data-soc-tab], .subitem[data-tabsec]'); if (!b) return; b._pd = Date.now(); (b.dataset.setTab || b.dataset.socTab || b.dataset.tabsec) ? goSet(b) : goSec(b); });
+  side.addEventListener('click', e => { const b = e.target.closest('.item[data-sec], .subitem[data-set-tab], .subitem[data-soc-tab], .subitem[data-tabsec]'); if (!b) return; if (b._pd && Date.now() - b._pd < 1500) { b._pd = 0; return; } (b.dataset.setTab || b.dataset.socTab || b.dataset.tabsec) ? goSet(b) : goSec(b); });
   let brandKey = null, favKey = null;
   async function renderBrand() {
     const b = state.settings.branding, dark = document.documentElement.dataset.theme === 'dark';
@@ -656,7 +664,10 @@ const Admin = (() => {
     renderBrand(); renderThemeSw();
     document.querySelectorAll('#socSub .subitem').forEach(b => { const on = view.type === 'social' && b.dataset.socTab === (view.stab || 'compose'); if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
     document.querySelectorAll('#setSub .subitem').forEach(b => { const on = view.type === 'settings' && b.dataset.setTab === view.tab; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
-    const cur = secOf(view); document.querySelectorAll('#menu .item').forEach(b => { const on = b.dataset.sec === cur; if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
+    const cur = secOf(view);
+    document.querySelectorAll('#menu .subnav').forEach(d => { const on = d.dataset.subsec === cur; if (d.classList.contains('open') !== on) d.classList.toggle('open', on); });
+    document.querySelectorAll('#menu .subitem[data-tabsec]').forEach(b => { const t = TABS[b.dataset.tabsec][+b.dataset.tabi]; const on = !!t && tabOn(t[1], view) && secOf(view) === b.dataset.tabsec; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
+    document.querySelectorAll('#menu .item').forEach(b => { const on = b.dataset.sec === cur; if (b.classList.contains('on') !== on) { b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); } });
     const nLive = state.screens.filter(s => liveOf(s.id)).length;
     const cc = { ecrans: nLive ? '' : state.screens.length, planning: '', social: (state.social && state.social.posts || []).filter(p => Object.values(p.nets || {}).some(n => n.status === 'programmé')).length || '', medias: state.library.length || '', playlists: state.playlists.length || '', habillage: '', parametres: '' };
     document.querySelectorAll('[data-ccount]').forEach(el => { const k = el.dataset.ccount; if (el.textContent !== String(cc[k])) el.textContent = cc[k]; el.classList.toggle('live', k === 'ecrans' && nLive > 0); el.title = k === 'ecrans' && nLive ? nLive + ' écran(s) en diffusion' : ''; });
@@ -1849,14 +1860,17 @@ const Admin = (() => {
     return `<div class="ovtl"><div></div><div class="ovtl-h"><span>0 s</span><span>${Math.round(T / 2)} s</span><span>${T} s</span><b id="ovCursor"></b></div>${rows}</div>`;
   }
   async function fillWatermark() {
-    const l = ovl(); if (ovSel && !l.find(o => o.id === ovSel)) ovSel = null;
+    const l = ovl(), qrTab = view.ovk === 'qr', isQr = x => (x.file || '').startsWith('_qr-');
+    const vis = l.map((x, i) => i).filter(i => isQr(l[i]) === qrTab);
+    if (ovSel && !vis.some(i => l[i].id === ovSel)) ovSel = null;
+    if (!qrTab) ovQr = null;
     const o = ovSel && l.find(x => x.id === ovSel);
     const bgs = state.library.filter(x => x.type === 'image' && !x.base).slice(0, 40);
     $('#ovBody').innerHTML = `
       <div class="ovtop">
         <div class="preview ovprev" id="ovPrev"><div class="ph" id="ovPh" style="background:linear-gradient(135deg,#3a2414,#8a5a32 55%,#d9b98e)"></div><span class="ovclock" id="ovClock"></span></div>
         <div class="ovside">
-          <div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn primary">＋ Importer une image<input type="file" id="ovFile" accept="image/*" hidden></label><button class="btn" id="ovQrBtn">＋ Créer un QR code</button></div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">${qrTab ? '<button class="btn primary" id="ovQrBtn">＋ Créer un QR code</button>' : '<label class="btn primary">＋ Importer une image<input type="file" id="ovFile" accept="image/*" hidden></label>'}</div>
           <label class="field">Fond de l’aperçu<select id="ovBgSel"><option value="">Dégradé</option>${bgs.map(b => `<option value="${esc(b.id)}" ${ovBg === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
           <div class="seg" id="ovSpeed">${[[1, 'Temps réel'], [5, '× 5'], [20, '× 20']].map(([v, n]) => `<button data-spd="${v}" class="${ovSpeed === v ? 'on' : ''}">${n}</button>`).join('')}</div>
           <div class="subt" style="margin:0">Ce que tu vois ici est exactement ce qui s’affiche sur les écrans, au même moment (toutes les horloges sont synchronisées). Accélère pour voir les alternances.</div>
@@ -1864,12 +1878,12 @@ const Admin = (() => {
       </div>
       ${l.length ? ovTimeline() : ''}
       <div id="ovQrBox"></div>
-      <div class="ovlist">${l.map((x, i) => `<div class="ovcard ${x.id === ovSel ? 'sel' : ''}" data-ovsel="${esc(x.id)}"><div class="ovth" data-ovth="${esc(x.file)}"></div>
+      <div class="ovlist">${vis.map((i, k) => { const x = l[i]; return `<div class="ovcard ${x.id === ovSel ? 'sel' : ''}" data-ovsel="${esc(x.id)}"><div class="ovth" data-ovth="${esc(x.file)}"></div>
           <div class="ovtx"><b>${esc(x.name)}</b><small>${esc(OV_POS[x.position])} · ${esc(ovDescribe(x, l))}</small></div>
           <span class="switch" title="Afficher"><input type="checkbox" data-oven="${esc(x.id)}" ${x.enabled ? 'checked' : ''} aria-label="Afficher ${esc(x.name)}"><span></span></span>
-          <button class="iconbtn" data-ovup="${i}" ${i ? '' : 'disabled'} aria-label="Monter">▲</button><button class="iconbtn" data-ovdn="${i}" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Descendre">▼</button>
-          <button class="btn" data-ovdup="${esc(x.id)}">Dupliquer</button><button class="btn danger" data-ovdel="${esc(x.id)}">Supprimer</button></div>`).join('') || '<div class="empty-note" style="padding:30px">Aucun filigrane. Importe ton logo ou crée un QR code Facebook / Instagram.</div>'}</div>
-      ${o ? ovEditor(o) : (l.length ? '<div class="subt">Clique sur un filigrane pour le régler.</div>' : '')}`;
+          <button class="iconbtn" data-ovup="${i}:${vis[k - 1]}" ${k ? '' : 'disabled'} aria-label="Monter">▲</button><button class="iconbtn" data-ovdn="${i}:${vis[k + 1]}" ${k < vis.length - 1 ? '' : 'disabled'} aria-label="Descendre">▼</button>
+          <button class="btn" data-ovdup="${esc(x.id)}">Dupliquer</button><button class="btn danger" data-ovdel="${esc(x.id)}">Supprimer</button></div>`; }).join('') || `<div class="empty-note" style="padding:30px">${qrTab ? 'Aucun QR code. Crée un QR code Facebook, Instagram ou vers ton site.' : 'Aucun filigrane. Importe ton logo ou une image.'}</div>`}</div>
+      ${o ? ovEditor(o) : (vis.length ? `<div class="subt">Clique sur ${qrTab ? 'un QR code' : 'un filigrane'} pour le régler.</div>` : '')}`;
     for (const el of $('#ovBody').querySelectorAll('[data-ovth]')) { const u = await thumbUrl(el.dataset.ovth); if (u) el.style.backgroundImage = `url("${u}")`; }
     if (ovBg) { const b = libItem(ovBg); if (b) { const u = await thumbUrl(b.file); if (u) $('#ovPh').style.background = `center/cover url("${u}")`; } }
     await ovPaint($('#ovPrev'), ovNow());
@@ -1934,7 +1948,7 @@ const Admin = (() => {
     if (d.ovpos) { ovCur().position = d.ovpos; $('#ovBody').querySelectorAll('[data-ovpos]').forEach(b => b.classList.toggle('on', b === t)); return ovUpdate(false); }
     if (d.ovshow) { ovCur().show = d.ovshow; return ovUpdate(true); }
     if (d.ovframe) { ovCur().frame = d.ovframe; return ovUpdate(true); }
-    if (d.ovup || d.ovdn) { const i = +(d.ovup || d.ovdn), j = d.ovup ? i - 1 : i + 1; [l[i], l[j]] = [l[j], l[i]]; ovCommit(); return fillWatermark(); }
+    if (d.ovup || d.ovdn) { const [i, j] = (d.ovup || d.ovdn).split(':').map(Number); if (!Number.isInteger(j) || !l[j]) return; [l[i], l[j]] = [l[j], l[i]]; ovCommit(); return fillWatermark(); }
     if (d.ovdup) { const o = l.find(x => x.id === d.ovdup); const c = cleanOverlay({ ...o, id: '', name: o.name + ' (copie)' }); l.splice(l.indexOf(o) + 1, 0, c); ovSel = c.id; ovCommit('Filigrane dupliqué'); return fillWatermark(); }
     if (d.ovdel) { const o = l.find(x => x.id === d.ovdel); if (!confirm('Supprimer le filigrane « ' + o.name + ' » ?')) return; state.settings.overlays = l.filter(x => x !== o); if (o.file && !state.settings.overlays.some(x => x.file === o.file)) { try { await lib.removeEntry(o.file); } catch {} } ovCommit('Filigrane supprimé'); return fillWatermark(); }
     if (d.ovsel && !e.target.closest('.switch')) { ovSel = ovSel === d.ovsel ? null : d.ovsel; return fillWatermark(); }
