@@ -509,6 +509,23 @@ button.ver { font-size: 11.5px; color: var(--faint); }
 .hero2 .stats .live b { color: var(--green); }
 @media (max-width: 1100px) { .navbtns { left: 24px; } }
 
+/* Fenêtre « Où sont ces fichiers ? » */
+.impdlg { width: min(560px, calc(100vw - 24px)); }
+.impdlg .sh-b { display: flex; flex-direction: column; gap: 12px; overflow-x: hidden; }
+.imp-q { color: var(--sub); font-size: 14px; line-height: 1.45; }
+.imp-files { list-style: none; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--fill); display: flex; flex-direction: column; gap: 6px; max-height: 168px; overflow-y: auto; }
+.imp-files li { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; min-width: 0; }
+.imp-files li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.imp-files li small { color: var(--faint); flex: none; margin-left: auto; }
+.imp-opt { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font: inherit; white-space: normal; }
+.imp-opt:hover { border-color: var(--gold, var(--blue)); }
+.imp-opt.rec { border-color: var(--gold, var(--blue)); background: color-mix(in srgb, var(--gold, var(--blue)) 10%, var(--card)); }
+.imp-ic { font-size: 26px; flex: none; }
+.imp-tx { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.imp-tx > b { font-size: 15px; }
+.imp-tx > span { font-size: 13px; color: var(--sub); line-height: 1.4; }
+.imp-tx > span b { color: var(--ink); font-weight: 600; }
+.imp-go { font-size: 22px; color: var(--faint); flex: none; }
 /* Sélection multiple dans la bibliothèque */
 .libtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .selbar { position: sticky; top: 10px; z-index: 30; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--gold, var(--blue)); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
@@ -867,10 +884,13 @@ button.ver { font-size: 11.5px; color: var(--faint); }
   </dialog>
 
   <!-- Un élément de la bibliothèque -->
-  <dialog id="impDlg" aria-labelledby="impT"><form method="dialog"><div class="sh-h"><b id="impT">Importer des fichiers</b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
-    <div class="sh-b" style="display:flex;flex-direction:column;gap:12px"><div id="impMsg"></div>
-      <button type="button" class="btn primary" id="impLink" style="justify-content:flex-start;text-align:left">Ils sont sur ce PC : les laisser où ils sont (aucune copie)<br><small style="font-weight:400;opacity:.8">Tu choisis leur dossier une fois ; l’application s’en souviendra.</small></button>
-      <button type="button" class="btn" id="impCopy" style="justify-content:flex-start;text-align:left">Ils sont sur le NAS, un lecteur réseau ou une clé USB : les copier dans la bibliothèque<br><small style="font-weight:400;opacity:.8">Copie nécessaire pour qu’ils restent disponibles, y compris sur le PC de la boutique.</small></button>
+  <dialog id="impDlg" class="impdlg" aria-labelledby="impT"><form method="dialog">
+    <div class="sh-h"><b id="impT">Où sont ces fichiers ?</b><button class="x" value="cancel" aria-label="Fermer">✕</button></div>
+    <div class="sh-b">
+      <div class="imp-q" id="impMsg"></div>
+      <ul class="imp-files" id="impFiles"></ul>
+      <button type="button" class="imp-opt rec" id="impLink"><span class="imp-ic">💻</span><span class="imp-tx"><b>Sur ce PC</b><span>Ils restent où ils sont, <b>aucune copie</b>. Tu indiques leur dossier une seule fois, l’application s’en souviendra.</span></span><span class="imp-go">›</span></button>
+      <button type="button" class="imp-opt" id="impCopy"><span class="imp-ic">🗄️</span><span class="imp-tx"><b>Sur le NAS, un lecteur réseau ou une clé USB</b><span>Ils sont <b>copiés dans la bibliothèque</b>, pour rester disponibles, y compris sur le PC de la boutique.</span></span><span class="imp-go">›</span></button>
     </div></form></dialog>
   <dialog id="libDlg">
     <form method="dialog">

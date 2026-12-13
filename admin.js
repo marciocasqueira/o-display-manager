@@ -1331,7 +1331,11 @@ const Admin = (() => {
     if (n) await save(n + ' fichier' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' sans copie (laissé' + (n > 1 ? 's' : '') + ' dans leur dossier)');
     if (!outside.length) { if (!n && found.length) toast('Déjà dans la bibliothèque'); return; }
     impPending = outside;
-    $('#impMsg').innerHTML = `<b>${outside.length} fichier${outside.length > 1 ? 's' : ''}</b> (${outside.slice(0, 3).map(h => esc(h.name)).join(', ')}${outside.length > 3 ? '…' : ''}) ${outside.length > 1 ? 'viennent' : 'vient'} d’un dossier que l’application ne connaît pas encore. Où ${outside.length > 1 ? 'sont-ils' : 'est-il'} ?`;
+    const many = outside.length > 1;
+    $('#impT').textContent = many ? 'Où sont ces ' + outside.length + ' fichiers ?' : 'Où est ce fichier ?';
+    $('#impMsg').textContent = (many ? 'Ces fichiers viennent' : 'Ce fichier vient') + ' d’un dossier que l’application ne connaît pas encore. Choisis la bonne option :';
+    const sizes = await Promise.all(outside.map(h => h.getFile().then(f => f.size).catch(() => 0)));
+    $('#impFiles').innerHTML = outside.map((h, i) => `<li><span title="${esc(h.name)}">${kindOf(h.name) === 'image' ? '🖼' : '🎬'} ${esc(h.name)}</span>${sizes[i] ? `<small>${fmtSize(sizes[i])}</small>` : ''}</li>`).join('');
     $('#impDlg').showModal();
   }
   let impPending = [];
