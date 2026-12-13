@@ -915,7 +915,7 @@ const Admin = (() => {
     $('#items').innerHTML = p.items.map((e, i) => {
       const li = libItem(e.ref); if (!li) return '';
       const wait = e.enabled && !ODSchedule.isActive(e);
-      return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" draggable="true" data-uid="${esc(e.uid)}" title="Clic : quand le diffuser, effets, durée">
+      return `<button class="card ${e.enabled ? '' : 'off'} ${wait ? 'wait' : ''}" data-uid="${esc(e.uid)}" title="Clic : quand le diffuser, effets, durée">
         <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}">${playingIds.has(e.uid) ? '<span class="now"><i></i>À l’écran</span>' : `<span class="num">${i + 1}</span>`}${li.type === 'image' ? `<span class="badge">${e.duration} s</span>` : li.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}</div>
         <span class="t">${esc(li.name)}</span><span class="s">${esc(e.enabled ? ODSchedule.describe(e) : 'Désactivé')}${versionTag(li)}</span></button>`;
     }).join('') + `<button class="card add" id="addItem"><div class="art" aria-hidden="true">＋</div><span class="t" style="color:var(--blue)">Ajouter</span><span class="s">Depuis la bibliothèque</span></button>`;
@@ -939,6 +939,7 @@ const Admin = (() => {
     const li = libItem(e.ref); if (!li) return '';
     const s = e.schedule || {}, days = s.days || [];
     return `<div class="ip ${ipSel.has(e.uid) ? 'sel' : ''} ${e.enabled ? '' : 'dis'}" data-ip="${esc(e.uid)}">
+      <span class="grip" title="Glisser pour déplacer" aria-label="Déplacer ${esc(li.name)}" role="button" tabindex="0"><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></g></svg></span>
       <input type="checkbox" data-k="sel" ${ipSel.has(e.uid) ? 'checked' : ''} aria-label="Sélectionner ${esc(li.name)}">
       <div class="art" data-ref="${esc(e.ref)}" data-filter="${esc(e.filter)}"></div>
       <div class="nm"><b>${esc(li.name)}</b><small>${li.type === 'image' ? 'Photo · ' + e.duration + ' s' : li.type === 'youtube' ? 'YouTube' : 'Vidéo'} · ${esc(e.enabled ? ODSchedule.describe(e) : 'désactivé')}${(e.every || 1) > 1 ? ' · 1 tour sur ' + e.every : ''}</small></div>
@@ -1015,15 +1016,53 @@ const Admin = (() => {
     const it = curPl().items.find(x => x.uid === c.dataset.uid); if (it) openEdit(it);
   });
   let dragUid = null;
-  $('#items').addEventListener('dragstart', e => { const c = e.target.closest('.card[data-uid]'); if (!c) return; dragUid = c.dataset.uid; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragUid); });
-  $('#items').addEventListener('dragover', e => { const c = e.target.closest('.card[data-uid]'); if (!dragUid || !c) return; e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')); c.classList.add('drag-over'); });
-  $('#items').addEventListener('drop', e => {
-    const c = e.target.closest('.card[data-uid]'); if (!dragUid || !c) return; e.preventDefault(); e.stopPropagation();
-    const p = curPl(), from = p.items.findIndex(x => x.uid === dragUid), to = p.items.findIndex(x => x.uid === c.dataset.uid);
-    dragUid = null; if (from < 0 || to < 0 || from === to) return render();
-    const [m] = p.items.splice(from, 1); p.items.splice(to, 0, m); save('Ordre modifié');
-  });
-  $('#items').addEventListener('dragend', () => { dragUid = null; document.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')); });
+  // ---- Réorganiser par glisser-déposer : les autres éléments s'écartent en direct pour libérer la place
+  function sortable(box, itemSel, handleSel, onDrop) {
+    let st = null;
+    const items = () => [...box.querySelectorAll(':scope > ' + itemSel)];
+    const flip = (els, fn) => { const r = new Map(els.map(el => [el, el.getBoundingClientRect()])); fn(); els.forEach(el => { const a = r.get(el), b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (!dx && !dy) return; el.style.transition = 'none'; el.style.transform = `translate(${dx}px,${dy}px)`; requestAnimationFrame(() => { el.style.transition = 'transform .18s ease'; el.style.transform = ''; }); }); };
+    box.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return; const h = e.target.closest(handleSel), it = h && h.closest(itemSel); if (!it || it.parentElement !== box) return;
+      if (e.target.closest('input, select, textarea, .switch, .sw2, [data-k]') && !e.target.closest('.grip')) return;
+      st = { it, x: e.clientX, y: e.clientY, on: false, from: items().indexOf(it), id: e.pointerId };
+    });
+    addEventListener('pointermove', e => {
+      if (!st) return;
+      if (!st.on) {
+        if (Math.hypot(e.clientX - st.x, e.clientY - st.y) < 6) return;
+        const r = st.it.getBoundingClientRect(); st.on = true; st.dx = st.x - r.left; st.dy = st.y - r.top;
+        st.ph = document.createElement(st.it.tagName === 'BUTTON' ? 'div' : 'div'); st.ph.className = 'sort-ph'; st.ph.style.height = r.height + 'px'; st.ph.style.width = r.width + 'px';
+        st.it.after(st.ph); st.it.classList.add('sort-drag'); Object.assign(st.it.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', zIndex: 500, pointerEvents: 'none' });
+        document.body.classList.add('sorting');
+      }
+      e.preventDefault();
+      st.it.style.left = (e.clientX - st.dx) + 'px'; st.it.style.top = (e.clientY - st.dy) + 'px';
+      // défilement automatique près des bords
+      if (e.clientY < 80) scrollBy(0, -14); else if (e.clientY > innerHeight - 80) scrollBy(0, 14);
+      const others = items().filter(x => x !== st.it);
+      const over = others.find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      if (!over) return;
+      const r = over.getBoundingClientRect(), grid = r.width < box.clientWidth * 0.7;
+      const after = grid ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+      const target = after ? over.nextElementSibling : over;
+      if (target === st.ph) return;
+      flip([...others, st.ph], () => { after ? over.after(st.ph) : over.before(st.ph); });
+    }, { passive: false });
+    const end = () => {
+      if (!st) return; const s2 = st; st = null; if (!s2.on) return;
+      document.body.classList.remove('sorting');
+      const to = [...box.children].filter(x => x !== s2.it && (x === s2.ph || x.matches(itemSel))).indexOf(s2.ph);
+      s2.ph.replaceWith(s2.it); s2.it.classList.remove('sort-drag'); s2.it.removeAttribute('style');
+      box.dataset.justSorted = Date.now();
+      if (to !== s2.from) onDrop(s2.from, to);
+    };
+    addEventListener('pointerup', end); addEventListener('pointercancel', end);
+    // un glissement ne doit pas ouvrir la fiche
+    box.addEventListener('click', e => { if (Date.now() - (+box.dataset.justSorted || 0) < 300) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+  const movePl = (from, to) => { const p = curPl(); const [m] = p.items.splice(from, 1); p.items.splice(to, 0, m); save('Ordre modifié'); };
+  sortable($('#items'), '.card[data-uid]', '.card[data-uid]', movePl);
+  sortable($('#ipList'), '.ip', '.grip', movePl);
   $('#plOptions').onclick = () => { $('#plName').value = curPl().name; $('#plDelete').hidden = state.playlists.length < 2; $('#plDlg').showModal(); setTimeout(() => $('#plName').select(), 50); };
   $('#plDlg').addEventListener('close', () => { if ($('#plDlg').returnValue !== 'save') return; const p = curPl(); p.name = $('#plName').value.trim().slice(0, 80) || p.name; save('Playlist enregistrée'); });
   $('#plDup').onclick = () => {
