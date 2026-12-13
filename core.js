@@ -76,6 +76,8 @@ async function saveSrcDirs(l) { await kvSet('srcdirs', l); await loadSrcDirs(); 
 function linkParts(name) { const r = name.slice(LINK.length), i = r.indexOf('/'); return { id: r.slice(0, i), path: r.slice(i + 1).split('/') }; }
 async function linkFile(name) {
   const { id, path } = linkParts(name);
+  // « @… » : fichier mémorisé seul (sans dossier), sa poignée est gardée sur ce PC
+  if (id[0] === '@') { const h = await kvGet('fh:' + id); if (!h) throw new Error('Fichier lié à un autre PC'); return h.getFile(); }
   if (!srcDirs.has(id)) await loadSrcDirs();
   const d = srcDirs.get(id); if (!d) throw new Error('Fichier lié à un autre PC');
   let h = d.handle; for (const p of path.slice(0, -1)) h = await h.getDirectoryHandle(p);

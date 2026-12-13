@@ -1339,17 +1339,18 @@ const Admin = (() => {
     $('#impDlg').showModal();
   }
   let impPending = [];
+  // « Sur ce PC » : on mémorise simplement chaque fichier, sans dossier à choisir et sans rien copier ni déplacer
   $('#impLink').onclick = async () => {
-    const first = impPending[0]; let dir;
-    try { dir = await showDirectoryPicker({ id: 'odm-src', mode: 'read', startIn: first }); } catch { return; }
-    const list = await loadSrcDirs();
-    if (!list.some(x => x.name === dir.name && false)) list.push({ id: Math.random().toString(36).slice(2, 8), name: dir.name, handle: dir });
-    await saveSrcDirs(list);
-    const rest = impPending; impPending = []; $('#impDlg').close();
-    const found = [], still = [];
-    for (const h of rest) { const w = await whereIs(h); w ? found.push({ ...w, name: h.name }) : still.push(h); }
-    const n = await addLinks(found); await save(n + ' fichier' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' sans copie · dossier « ' + dir.name + ' » mémorisé');
-    if (still.length) { toast(still.length + ' fichier(s) ne sont pas dans « ' + dir.name + ' »'); importHandles(still); }
+    const hs = impPending; impPending = []; $('#impDlg').close(); let n = 0;
+    for (const h of hs) {
+      const dup = state.library.find(l => isLink(l.file) && l.name === h.name.replace(/\.[^.]+$/, '') && l.handleName === h.name);
+      if (dup) continue;
+      const id = '@' + Math.random().toString(36).slice(2, 9);
+      try { await kvSet('fh:' + id, h); } catch { toast('Impossible de mémoriser ' + h.name); continue; }
+      const file = LINK + id + '/' + h.name;
+      state.library.push({ id: file, type: kindOf(h.name), file, name: h.name.replace(/\.[^.]+$/, ''), handleName: h.name, addedAt: new Date().toISOString() }); n++;
+    }
+    await save(n ? `${n} fichier${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} · laissé${n > 1 ? 's' : ''} à leur place, aucune copie` : 'Déjà dans la bibliothèque');
   };
   $('#impCopy').onclick = async () => { const hs = impPending; impPending = []; $('#impDlg').close(); const files = []; for (const h of hs) { try { files.push(await h.getFile()); } catch {} } importFiles(files); };
   // Glisser-déposer : on récupère les « poignées » de fichiers pour pouvoir les laisser en place
@@ -1361,16 +1362,19 @@ const Admin = (() => {
     Promise.all(ps).then(importHandles);
   }, true);
   // Accès aux dossiers de ce PC : à redonner si le navigateur l'a oublié
+  let srcNeed = [];
   async function srcPermBanner() {
     const l = await loadSrcDirs(), need = [];
     for (const d of l) { try { if ((await d.handle.queryPermission({ mode: 'read' })) !== 'granted') need.push(d); } catch {} }
+    for (const x of state.library.filter(x => isLink(x.file) && linkParts(x.file).id[0] === '@')) { try { const h = await kvGet('fh:' + linkParts(x.file).id); if (h && (await h.queryPermission({ mode: 'read' })) !== 'granted') need.push({ name: x.name, handle: h }); } catch {} }
+    srcNeed = need;
     if (!need.length || !state.library.some(x => isLink(x.file))) return;
-    copyBox(`<b>Accès aux fichiers laissés sur ce PC</b><span class="cb-s">Le navigateur demande à nouveau l’autorisation de lire ${need.map(d => '« ' + esc(d.name) + ' »').join(', ')}.</span><button class="btn primary" id="srcGrant" style="align-self:flex-start">Autoriser</button>`, '');
+    copyBox(`<b>Accès aux fichiers laissés sur ce PC</b><span class="cb-s">Le navigateur demande à nouveau l’autorisation de lire ${need.length > 3 ? need.length + ' fichiers ou dossiers' : need.map(d => '« ' + esc(d.name) + ' »').join(', ')}. Choisis « Autoriser à chaque visite » pour ne plus avoir à le refaire.</span><button class="btn primary" id="srcGrant" style="align-self:flex-start">Autoriser</button>`, '');
   }
   document.addEventListener('click', async e => {
     if (e.target.id !== 'srcGrant') return;
-    for (const d of await loadSrcDirs()) { try { await d.handle.requestPermission({ mode: 'read' }); } catch {} }
-    const cb = $('#copyBox'); cb.hidden = true; try { cb.hidePopover(); } catch {} render();
+    for (const d of srcNeed) { try { await d.handle.requestPermission({ mode: 'read' }); } catch {} }
+    posters.clear(); const cb = $('#copyBox'); cb.hidden = true; try { cb.hidePopover(); } catch {} render();
   });
   const drop = $('#drop');
   const isFileDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
