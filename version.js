@@ -51,6 +51,7 @@ const EVENTS = [
   ['R', 'Affichage sur téléphone : menu en tiroir, réglages empilés'],
   ['F', 'Plusieurs filigranes : apparition permanente, partielle ou en alternance'], ['F', 'Cadres et effets des filigranes'], ['F', 'QR codes Facebook / Instagram / avis'],
   ['F', 'Progression de la copie locale à l’ajout d’un média dans une playlist'],
+  ['R', 'Import : libellé plus clair de la barre de progression'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };

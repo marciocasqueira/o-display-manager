@@ -1228,7 +1228,7 @@ const Admin = (() => {
     for (const file of files) {
       if (!kindOf(file.name)) { toast('Format non pris en charge : ' + file.name); continue; }
       const row = document.createElement('div'); row.className = 'up';
-      row.innerHTML = `<span>${esc(file.name)}</span><div class="bar"><i></i></div><span>0 %</span>`; $('#uploads').appendChild(row);
+      row.innerHTML = `<span title="Copie dans le dossier de la bibliothèque · l’original n’est pas touché">Import dans la bibliothèque · ${esc(file.name)}</span><div class="bar"><i></i></div><span>0 %</span>`; $('#uploads').appendChild(row);
       try {
         const name = await uniqueName(file.name);
         await copyIn(file, name, p => { row.querySelector('i').style.width = Math.round(p * 100) + '%'; row.lastChild.textContent = Math.round(p * 100) + ' %'; });
