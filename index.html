@@ -382,6 +382,8 @@
 .ip.ph .nm small.st{display:block;margin-top:3px;font-weight:600}
 .ip.ph .nm small.st.on{color:var(--green,#2e9d4f)} .ip.ph .nm small.st.off{color:var(--sub)}
 .ip.ph .opn{font-size:12px;white-space:nowrap}
+.btn.stopb{color:#C0392B;border-color:color-mix(in srgb,#C0392B 35%,transparent)}
+.btn.resumeb{background:var(--green,#2e9d4f);border-color:transparent;color:#fff}
 .plhrs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px;color:var(--sub)}
 .plhrs b{color:var(--text,var(--ink))}
 .plhrs .tag{padding:3px 10px;border-radius:99px;font-weight:600;font-size:12px;background:var(--fill)}
@@ -720,7 +722,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
       <section class="view" id="v-screen" hidden>
         <div class="head">
           <div><div class="scnum" id="scNum"></div><h1><input id="scTitle" class="titlein" maxlength="60" placeholder="Nom de l’écran (ex. Vitrine)" aria-label="Nom de l’écran" title="Clique pour renommer"></h1><div class="subt" id="scSub"></div></div>
-          <div class="row"><button class="btn" id="scOptions">Options</button><button class="btn primary" id="scOpen">Ouvrir l’écran</button></div>
+          <div class="row"><button class="btn" id="scStop"></button><button class="btn" id="scOptions">Options</button><button class="btn primary" id="scOpen">Ouvrir l’écran</button></div>
         </div>
         <div id="scHero"></div>
         <div style="display:flex;flex-direction:column;gap:14px">

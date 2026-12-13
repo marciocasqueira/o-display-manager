@@ -749,7 +749,9 @@ const Admin = (() => {
     $('#scPlSel').value = sc.playlistId || '';
     const p = activePlaylist(sc), nsl = (sc.slots || []).length, asl = activeSlot(sc);
     $('#scSlots').textContent = nsl ? `${nsl} créneau${nsl > 1 ? 'x' : ''} : ` + sc.slots.map(x => { const q = playlistById(x.playlistId); return (q ? '« ' + q.name + ' » ' : '') + ODSchedule.describe({ schedule: x }).toLowerCase(); }).join(' ; ') : 'Aucun : la playlist attribuée passe tout le temps.';
-    $('#scNowTitle').textContent = p ? `En ce moment : « ${p.name} »${asl ? ' (créneau programmé)' : ''}` : 'En ce moment : écran d’attente';
+    $('#scStop').textContent = sc.stopped ? '▶ Reprendre la diffusion' : '■ Arrêter la diffusion'; $('#scStop').className = 'btn ' + (sc.stopped ? 'resumeb' : 'stopb');
+    $('#scStop').title = sc.stopped ? 'L’écran reprend sa playlist et ses créneaux' : 'L’écran passe tout de suite sur l’écran d’attente';
+    $('#scNowTitle').textContent = sc.stopped ? 'Diffusion arrêtée : écran d’attente' : p ? `En ce moment : « ${p.name} »${asl ? ' (créneau programmé)' : ''}` : 'En ce moment : écran d’attente';
     $('#scEditPl').hidden = !p;
     const l = liveOf(sc.id), playing = l && l.info.item && l.info.item.id;
     $('#scPreview').innerHTML = !p ? '<div class="empty-note" style="grid-column:1/-1">Aucune playlist attribuée : l’écran affiche l’écran d’attente. Choisis une playlist ci-dessus.</div>'
@@ -763,6 +765,7 @@ const Admin = (() => {
   $('#scGoPlan').onclick = () => go({ type: 'planning' });
   $('#scEditPl').onclick = () => { const p = activePlaylist(curScreen()); if (p) go({ type: 'playlist', id: p.id }); };
   $('#scOpen').onclick = () => openScreen(curScreen().id);
+  $('#scStop').onclick = () => { const sc = curScreen(); if (!sc) return; sc.stopped = !sc.stopped; save(sc.stopped ? 'Diffusion arrêtée : « ' + sc.name + ' » affiche l’écran d’attente' : 'Diffusion reprise sur « ' + sc.name + ' »'); };
   $('#scOptions').onclick = () => {
     const sc = curScreen(); $('#scName').value = sc.name; $('#scNumIn').value = sc.num;
     const saved = lsGet('odm-display-' + sc.id) || '';
@@ -823,7 +826,7 @@ const Admin = (() => {
       const used = [...new Set([sc.playlistId, ...(sc.slots || []).map(x => x.playlistId)].filter(Boolean))].map(playlistById).filter(Boolean);
       return `<section class="plan" data-sc="${esc(sc.id)}">
         <div class="ph"><b><span class="numb">${sc.num}</span>${esc(sc.name)}</b>
-          <span class="nowpill" style="--pc:${act ? plColor(act.id) : '#8E8E93'}"><i></i>Maintenant : ${act ? esc(act.name) : 'écran d’attente'}${sl ? ' · créneau programmé' : act ? ' · par défaut' : def ? ' · « ' + esc(def.name) + ' » hors horaires' : ''}</span>
+          <span class="nowpill" style="--pc:${act ? plColor(act.id) : '#8E8E93'}"><i></i>Maintenant : ${act ? esc(act.name) : sc.stopped ? 'écran d’attente (diffusion arrêtée)' : 'écran d’attente'}${sl ? ' · créneau programmé' : act ? ' · par défaut' : def ? ' · « ' + esc(def.name) + ' » hors horaires' : ''}</span>
           <span style="flex:1"></span><button class="btn primary" data-add-slot="${esc(sc.id)}">＋ Ajouter un créneau</button></div>
         <div class="group"><div class="line"><div class="lbl">Playlist par défaut<small>Diffusée en dehors des créneaux programmés</small></div>
           <select data-def="${esc(sc.id)}" aria-label="Playlist par défaut de ${esc(sc.name)}"><option value="">— Aucune (écran d’attente) —</option>${state.playlists.map(p => `<option value="${esc(p.id)}" ${sc.playlistId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div></div>

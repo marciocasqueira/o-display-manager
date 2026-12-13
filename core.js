@@ -416,7 +416,7 @@ function normalize(s) {
   const usedNums = new Set();
   screens = screens.map(sc => { let n = Number.isInteger(sc.num) && sc.num > 0 && !usedNums.has(sc.num) ? sc.num : 0; if (n) usedNums.add(n); return { ...sc, num: n }; });
   screens.forEach(sc => { if (!sc.num) { let n = 1; while (usedNums.has(n)) n++; sc.num = n; usedNums.add(n); } });
-  screens = screens.map(sc => ({ id: sc.id, num: sc.num, name: String(sc.name || ('Écran ' + sc.num)).slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null,
+  screens = screens.map(sc => ({ id: sc.id, num: sc.num, name: String(sc.name || ('Écran ' + sc.num)).slice(0, 60), playlistId: pIds.has(sc.playlistId) ? sc.playlistId : null, stopped: sc.stopped === true,
     slots: (Array.isArray(sc.slots) ? sc.slots : []).filter(sl => sl && pIds.has(sl.playlistId)).map(sl => ({ id: sl.id || uid(), playlistId: sl.playlistId, ...cleanSchedule(sl) })) }));
   screens.sort((a, b) => a.num - b.num);
   const hiddenFiles = Array.isArray(s.hiddenFiles) ? [...new Set(s.hiddenFiles.filter(f => typeof f === 'string'))] : [];
@@ -473,8 +473,8 @@ const playlistOf = sc => (sc && playlistById(sc.playlistId)) || null;
 // Planification : le premier créneau actif l'emporte, sinon la playlist par défaut de l'écran
 // Horaires de la playlist entière : en dehors, elle ne passe pas (créneau suivant, playlist par défaut, sinon écran d'attente)
 function playlistOn(p, now = new Date()) { return !!p && p.enabled !== false && ODSchedule.isActive({ enabled: true, schedule: p.schedule || {} }, now); }
-function activeSlot(sc, now = new Date()) { return sc && (sc.slots || []).find(sl => ODSchedule.isActive({ enabled: true, schedule: sl }, now) && playlistOn(playlistById(sl.playlistId), now)) || null; }
-function activePlaylist(sc, now = new Date()) { const sl = activeSlot(sc, now); if (sl) return playlistById(sl.playlistId); const d = playlistOf(sc); return playlistOn(d, now) ? d : null; }
+function activeSlot(sc, now = new Date()) { return sc && !sc.stopped && (sc.slots || []).find(sl => ODSchedule.isActive({ enabled: true, schedule: sl }, now) && playlistOn(playlistById(sl.playlistId), now)) || null; }
+function activePlaylist(sc, now = new Date()) { if (!sc || sc.stopped) return null; const sl = activeSlot(sc, now); if (sl) return playlistById(sl.playlistId); const d = playlistOf(sc); return playlistOn(d, now) ? d : null; }
 
 // ---------- Copie locale automatique ----------
 const Cache = {
