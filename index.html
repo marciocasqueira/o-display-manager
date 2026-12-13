@@ -271,7 +271,8 @@
   .week .row { position: relative; height: 26px; border-radius: 7px; overflow: hidden; background: var(--fill); }
   .week .row.today { box-shadow: inset 0 0 0 1.5px var(--blue); }
   .week .blk { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 6px; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
-  .week .def { position: absolute; inset: 0; opacity: .22; }
+  .week .def { position: absolute; top: 0; bottom: 0; left: 0; right: 0; opacity: .22; }
+  .week .off { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(127,127,127,.18) 5px 7px); }
   .week .nowline { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--red); border-radius: 1px; }
   .week .dl { display: flex; align-items: center; font-weight: 600; color: var(--ink); }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--sub); }
@@ -377,6 +378,14 @@
 #ipSimRes{font-size:13px;color:var(--sub)}
 .bulk{background:color-mix(in srgb,var(--blue) 10%,var(--card))}
 .iplan{display:flex;flex-direction:column;gap:8px}
+.ip.ph .plsw{width:14px;height:14px;border-radius:50%;justify-self:center}
+.ip.ph .nm small.st{display:block;margin-top:3px;font-weight:600}
+.ip.ph .nm small.st.on{color:var(--green,#2e9d4f)} .ip.ph .nm small.st.off{color:var(--sub)}
+.ip.ph .opn{font-size:12px;white-space:nowrap}
+.plhrs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:13px;color:var(--sub)}
+.plhrs b{color:var(--text,var(--ink))}
+.plhrs .tag{padding:3px 10px;border-radius:99px;font-weight:600;font-size:12px;background:var(--fill)}
+.plhrs .tag.on{background:color-mix(in srgb,var(--green,#2e9d4f) 16%,transparent);color:var(--green,#2e9d4f)}
 .ip{display:grid;grid-template-columns:18px 22px 64px minmax(140px,1.3fr) auto minmax(250px,2fr) auto;gap:12px;align-items:center;padding:10px 14px;border-radius:16px;background:var(--card);box-shadow:var(--shadow-s,0 1px 3px rgba(0,0,0,.08));transition:opacity .2s,box-shadow .2s}
 .ip.sel{box-shadow:0 0 0 2px var(--blue)}
 .ip.simoff{opacity:.38}
@@ -720,6 +729,13 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
         <div id="planList" style="display:flex;flex-direction:column;gap:26px"></div>
       </section>
 
+      <!-- Horaires des playlists -->
+      <section class="view" id="v-plhours" hidden>
+        <div class="head"><div><h1>Planification</h1><div class="subt">Horaires de chaque playlist entière. En dehors de ses horaires, une playlist ne passe sur aucun écran : l’écran prend le créneau suivant, sa playlist par défaut, ou à défaut l’écran d’attente.</div></div></div>
+        <div class="sim" id="phSim"><b>Simuler</b><div class="seg" id="phSimDay"></div><input type="range" id="phSimH" min="0" max="1425" step="15" aria-label="Heure simulée"><span id="phSimLbl"></span><button class="link" id="phSimNow">Maintenant</button><span style="flex:1"></span><span id="phSimRes"></span></div>
+        <div class="iplan" id="phList"></div>
+      </section>
+
       <!-- Une playlist -->
       <section class="view" id="v-playlist" hidden>
         <div class="head">
@@ -727,6 +743,7 @@ body.sorting, body.sorting * { cursor: grabbing !important; user-select: none !i
           <div class="row"><button class="btn" id="plBack">‹ Mes playlists</button><button class="btn" id="plOptions">Options</button><button class="btn primary" id="plAdd">Ajouter des médias</button></div>
         </div>
         <div class="chips" id="plScreens"></div>
+        <div class="plhrs" id="plHours"></div>
         <div class="plmode"><div class="seg" id="plMode"><button data-m="cards" class="on">Vignettes</button><button data-m="plan">Planning des médias</button></div><span class="subt" id="plHint" style="margin:0"></span></div>
         <div class="cards" id="items"></div>
         <div id="ipWrap" hidden>

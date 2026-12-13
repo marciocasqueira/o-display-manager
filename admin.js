@@ -546,13 +546,13 @@ const Admin = (() => {
 
   // ---------- Navigation ----------
   // Rubriques du menu (un clic = une page) et onglets à l'intérieur des pages
-  const SETTINGS_SEC = { waiting: 'habillage' };
-  const secOf = v => ({ live: 'ecrans', screen: 'ecrans', planning: 'planning', library: 'medias', inbox: 'medias', effects: 'medias', social: 'social', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage' })[v.type] || (v.type === 'settings' ? SETTINGS_SEC[v.tab] || 'parametres' : 'ecrans');
-  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, social: { type: 'social', stab: 'compose' }, habillage: { type: 'settings', tab: 'waiting' }, parametres: { type: 'settings', tab: 'output' } };
+  const SETTINGS_SEC = { waiting: 'planning' };
+  const secOf = v => ({ live: 'ecrans', screen: 'ecrans', planning: 'planning', plhours: 'planning', library: 'medias', inbox: 'medias', effects: 'medias', social: 'social', playlists: 'playlists', playlist: 'playlists', watermark: 'habillage' })[v.type] || (v.type === 'settings' ? SETTINGS_SEC[v.tab] || 'parametres' : 'ecrans');
+  const SEC_HOME = { ecrans: { type: 'live' }, planning: { type: 'planning' }, medias: { type: 'library' }, playlists: { type: 'playlists' }, social: { type: 'social', stab: 'compose' }, habillage: { type: 'watermark' }, parametres: { type: 'settings', tab: 'output' } };
   const SEC_NAME = { ecrans: 'Écrans', planning: 'Planification', medias: 'Médias', playlists: 'Playlists', social: 'Réseaux sociaux', habillage: 'Habillage', parametres: 'Paramètres' };
   const TABS = {
     medias: [['Bibliothèque', { type: 'library' }], ['Arrivées du téléphone', { type: 'inbox' }], ['Atelier de retouche', { type: 'effects' }]],
-    habillage: [['Écran d’attente', { type: 'settings', tab: 'waiting' }], ['Filigranes', { type: 'watermark' }]],
+    planning: [['Écrans et créneaux', { type: 'planning' }], ['Horaires des playlists', { type: 'plhours' }], ['Écran d’attente', { type: 'settings', tab: 'waiting' }]],
   };
   const tabOn = (t, v) => t.type === v.type && (t.type !== 'settings' || t.tab === v.tab);
   function renderTabs() {
@@ -790,22 +790,30 @@ const Admin = (() => {
   const plColor = id => PL_COLORS[Math.max(0, state.playlists.findIndex(p => p.id === id)) % PL_COLORS.length];
   const toMin = t => { const [h, m] = (t || '00:00').split(':').map(Number); return h * 60 + m; };
   let slotEdit = null; // { screenId, slot }
+  // Plages horaires (en minutes) d'un planning pour un jour donné, sans tenir compte des dates
+  function daySegs(s, d) {
+    const on = x => !(s.days || []).length || s.days.includes(x);
+    const a = s.startTime ? toMin(s.startTime) : 0, b = s.endTime ? toMin(s.endTime) : 1440;
+    if (a <= b) return on(d) && b > a ? [[a, b]] : [];
+    return [...(on((d + 6) % 7) ? [[0, b]] : []), ...(on(d) ? [[a, 1440]] : [])];
+  }
+  const clip = (A, B) => A.flatMap(([a, b]) => B.map(([c, e]) => [Math.max(a, c), Math.min(b, e)]).filter(([x, y]) => y > x));
   function weekHtml(sc) {
     const days = [1, 2, 3, 4, 5, 6, 0], today = new Date().getDay(), nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     const pct = m => (m / 1440 * 100).toFixed(3) + '%';
     const hrs = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${(h / 24 * 100).toFixed(2)}%">${h}h</span>`).join('');
     const def = playlistOf(sc);
     const rows = days.map(d => {
+      const plS = p => p && p.enabled !== false ? daySegs(p.schedule || {}, d) : [];
       // Les créneaux de plus faible priorité d'abord, ceux qui l'emportent dessinés par-dessus
       const blocks = (sc.slots || []).slice().reverse().filter(sl => !sl.days.length || sl.days.includes(d) || (toMin(sl.startTime) > toMin(sl.endTime || '24:00') && sl.days.includes((d + 6) % 7))).map(sl => {
         const p = playlistById(sl.playlistId); if (!p) return '';
         const a = sl.startTime ? toMin(sl.startTime) : 0, b = sl.endTime ? toMin(sl.endTime) : 1440, col = plColor(p.id);
-        const seg = (x, y) => y > x ? `<div class="blk" style="left:${pct(x)};width:${pct(y - x)};background:${col}" title="${esc(p.name + ' · ' + ODSchedule.describe({ schedule: sl }))}">${esc(p.name)}</div>` : '';
-        const onDay = !sl.days.length || sl.days.includes(d), prevDay = !sl.days.length || sl.days.includes((d + 6) % 7);
-        if (a <= b) return onDay ? seg(a, b) : '';
-        return (prevDay ? seg(0, b) : '') + (onDay ? seg(a, 1440) : '');
+        const segs = clip(daySegs(sl, d), plS(p));
+        const seg0 = (x, y) => y > x ? `<div class="blk" style="left:${pct(x)};width:${pct(y - x)};background:${col}" title="${esc(p.name + ' · ' + ODSchedule.describe({ schedule: sl }))}">${esc(p.name)}</div>` : '';
+        void a; void b; return segs.map(([x, y]) => seg0(x, y)).join('');
       }).join('');
-      return `<div class="dl">${ODSchedule.DAYS[d]}</div><div class="row ${d === today ? 'today' : ''}">${def ? `<div class="def" style="background:${plColor(def.id)}"></div>` : ''}${blocks}${d === today ? `<div class="nowline" style="left:${pct(nowMin)}"></div>` : ''}</div>`;
+      return `<div class="dl">${ODSchedule.DAYS[d]}</div><div class="row ${d === today ? 'today' : ''}">${plS(def).map(([x, y]) => `<div class="def" style="background:${plColor(def.id)};left:${pct(x)};right:auto;width:${pct(y - x)}"></div>`).join('')}${blocks}${d === today ? `<div class="nowline" style="left:${pct(nowMin)}"></div>` : ''}</div>`;
     }).join('');
     return `<div class="week"><div></div><div class="hrs">${hrs}</div>${rows}</div>`;
   }
@@ -815,7 +823,7 @@ const Admin = (() => {
       const used = [...new Set([sc.playlistId, ...(sc.slots || []).map(x => x.playlistId)].filter(Boolean))].map(playlistById).filter(Boolean);
       return `<section class="plan" data-sc="${esc(sc.id)}">
         <div class="ph"><b><span class="numb">${sc.num}</span>${esc(sc.name)}</b>
-          <span class="nowpill" style="--pc:${act ? plColor(act.id) : '#8E8E93'}"><i></i>Maintenant : ${act ? esc(act.name) : 'aucune playlist'}${sl ? ' · créneau programmé' : def ? ' · par défaut' : ''}</span>
+          <span class="nowpill" style="--pc:${act ? plColor(act.id) : '#8E8E93'}"><i></i>Maintenant : ${act ? esc(act.name) : 'écran d’attente'}${sl ? ' · créneau programmé' : act ? ' · par défaut' : def ? ' · « ' + esc(def.name) + ' » hors horaires' : ''}</span>
           <span style="flex:1"></span><button class="btn primary" data-add-slot="${esc(sc.id)}">＋ Ajouter un créneau</button></div>
         <div class="group"><div class="line"><div class="lbl">Playlist par défaut<small>Diffusée en dehors des créneaux programmés</small></div>
           <select data-def="${esc(sc.id)}" aria-label="Playlist par défaut de ${esc(sc.name)}"><option value="">— Aucune (écran d’attente) —</option>${state.playlists.map(p => `<option value="${esc(p.id)}" ${sc.playlistId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div></div>
@@ -826,7 +834,7 @@ const Admin = (() => {
             <div class="subt" style="margin:-4px 0 0">Si deux créneaux se chevauchent, celui du haut l’emporte.</div>`
           : `<div class="empty-note" style="padding:22px">Aucun créneau : ${def ? 'la playlist « ' + esc(def.name) + ' » passe tout le temps.' : 'choisis une playlist par défaut ou ajoute un créneau.'}</div>`}
         ${weekHtml(sc)}
-        <div class="legend">${used.map(p => `<span><i style="background:${plColor(p.id)}"></i>${esc(p.name)}${p.id === sc.playlistId ? ' (par défaut, en pâle)' : ''}</span>`).join('')}<span><i style="background:var(--red);width:3px"></i>Maintenant</span></div>
+        <div class="legend">${used.map(p => `<span><i style="background:${plColor(p.id)}"></i>${esc(p.name)}${p.id === sc.playlistId ? ' (par défaut, en pâle)' : ''}</span>`).join('')}<span><i style="background:var(--red);width:3px"></i>Maintenant</span><span><i style="background:var(--fill);outline:1px solid var(--line)"></i>Vide = écran d’attente</span></div>
       </section>`;
     }).join('');
   }
@@ -910,6 +918,7 @@ const Admin = (() => {
     $('#plSub').textContent = p.items.length ? `${p.items.length} élément${p.items.length > 1 ? 's' : ''} · ${active} en ce moment${dur ? ' · ' + dur : ''}` : 'Playlist vide';
     const planned = state.screens.filter(s => (s.slots || []).some(x => x.playlistId === p.id)).map(s => s.name + ' (' + s.slots.filter(x => x.playlistId === p.id).map(x => ODSchedule.describe({ schedule: x })).join(' ; ') + ')');
     $('#plSub').textContent += planned.length ? ' · programmée sur ' + planned.join(', ') : '';
+    $('#plHours').innerHTML = `<span>Horaires de la playlist :</span><b>${esc(p.enabled === false ? 'désactivée' : ODSchedule.describe(p))}</b><span class="tag ${playlistOn(p) ? 'on' : ''}">${playlistOn(p) ? 'Dans ses horaires' : 'Hors horaires → écran d’attente'}</span><button class="link" data-go-hours>Modifier les horaires ›</button>`;
     $('#plScreens').innerHTML = '<span class="subt" style="margin:0 6px 0 0;align-self:center">Attribuée à</span>' + state.screens.map(s => `<button class="chip ${s.playlistId === p.id ? 'on' : ''}" data-assign="${esc(s.id)}">${s.playlistId === p.id ? '✓ ' : ''}${esc(s.name)}</button>`).join('');
     const playingIds = new Set(screensOfPlaylist(p.id).map(s => { const l = liveOf(s.id); return l && l.info.item && l.info.item.id; }).filter(Boolean));
     $('#items').innerHTML = p.items.map((e, i) => {
@@ -1015,6 +1024,56 @@ const Admin = (() => {
     });
     save(ipSel.size + ' média' + (ipSel.size > 1 ? 's' : '') + ' mis à jour');
   });
+  // ---------- Horaires des playlists entières (Planification) ----------
+  function phRow(p) {
+    const s = p.schedule || {}, days = s.days || [], on = p.enabled !== false, now = playlistOn(p);
+    const scs = state.screens.filter(sc => sc.playlistId === p.id || (sc.slots || []).some(x => x.playlistId === p.id)).map(sc => sc.name);
+    const first = p.items.find(i => libItem(i.ref));
+    return `<div class="ip ph ${on ? '' : 'dis'}" data-ph="${esc(p.id)}">
+      <span></span><span class="plsw" style="background:${plColor(p.id)}"></span>
+      <div class="art" ${first ? `data-ref="${esc(first.ref)}"` : ''}></div>
+      <div class="nm"><b>${esc(p.name)}</b><small>${p.items.length} média${p.items.length > 1 ? 's' : ''} · ${esc(on ? ODSchedule.describe(p) : 'désactivée')}${scs.length ? ' · ' + esc(scs.join(', ')) : ' · sur aucun écran'}</small>
+        <small class="st ${now ? 'on' : 'off'}">${now ? '● Dans ses horaires' : '○ Hors horaires'}</small></div>
+      <div class="dd" role="group" aria-label="Jours">${WD.map(d => `<button data-k="day" data-d="${d}" class="${!days.length || days.includes(d) ? 'on' : ''}" aria-pressed="${!days.length || days.includes(d)}">${ODSchedule.DAYS[d].slice(0, 2)}</button>`).join('')}</div>
+      <div class="tm"><span>de</span><input type="time" data-k="startTime" value="${esc(s.startTime || '')}" aria-label="Heure de début"><span>à</span><input type="time" data-k="endTime" value="${esc(s.endTime || '')}" aria-label="Heure de fin">
+        <span>du</span><input type="date" data-k="startDate" value="${esc(s.startDate || '')}" aria-label="Date de début"><span>au</span><input type="date" data-k="endDate" value="${esc(s.endDate || '')}" aria-label="Date de fin">
+        <button class="link opn" data-k="open">Ouvrir la playlist ›</button></div>
+      <button class="sw2 ${on ? 'on' : ''}" data-k="on" role="switch" aria-checked="${on}" aria-label="Activer ${esc(p.name)}" title="${on ? 'Activée' : 'Désactivée'}"></button></div>`;
+  }
+  function renderPlHours() {
+    $('#phList').innerHTML = state.playlists.length ? state.playlists.map(phRow).join('') : '<div class="empty-note">Aucune playlist.</div>';
+    fillAll($('#phList')); paintPhSim();
+  }
+  $('#phSimDay').innerHTML = WD.map(d => `<button data-sd="${d}">${ODSchedule.DAYS[d]}</button>`).join('');
+  function paintPhSim() {
+    const d = simDate(), cur = sim || { day: d.getDay(), min: d.getHours() * 60 + d.getMinutes() };
+    $('#phSimDay').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.sd === cur.day));
+    $('#phSimH').value = Math.floor(cur.min / 15) * 15; $('#phSimLbl').textContent = sim ? hhmm(cur.min) : 'maintenant';
+    state.playlists.forEach(p => { const r = $('#phList').querySelector(`[data-ph="${CSS.escape(p.id)}"]`); if (!r) return; const on = playlistOn(p, d); r.classList.toggle('simon', on); r.classList.toggle('simoff', !on); });
+    $('#phSimRes').textContent = state.screens.map(sc => sc.name + ' : ' + ((activePlaylist(sc, d) || {}).name || 'écran d’attente')).join(' · ');
+  }
+  $('#phSimDay').addEventListener('click', e => { const b = e.target.closest('[data-sd]'); if (!b) return; const d = simDate(); sim = { day: +b.dataset.sd, min: sim ? sim.min : d.getHours() * 60 + d.getMinutes() }; paintPhSim(); });
+  $('#phSimH').addEventListener('input', () => { const d = simDate(); sim = { day: sim ? sim.day : d.getDay(), min: +$('#phSimH').value }; paintPhSim(); });
+  $('#phSimNow').onclick = () => { sim = null; paintPhSim(); };
+  function phUpdate(id, fn, msg) {
+    const p = playlistById(id); if (!p) return;
+    const sch = { ...(p.schedule || {}) }; fn(p, sch); p.schedule = cleanSchedule(sch);
+    const r = $('#phList').querySelector(`[data-ph="${CSS.escape(id)}"]`);
+    if (r) { const t = document.createElement('div'); t.innerHTML = phRow(p); const nr = t.firstElementChild; nr.querySelector('.art').replaceWith(r.querySelector('.art')); r.replaceWith(nr); }
+    paintPhSim(); ipCommit(msg || 'Horaires de la playlist enregistrés');
+  }
+  $('#phList').addEventListener('click', e => {
+    const t = e.target.closest('[data-k]'), row = e.target.closest('[data-ph]'); if (!t || !row) return; const id = row.dataset.ph;
+    if (t.dataset.k === 'day') return phUpdate(id, (p, x) => { x.days = toggleDay(x.days, +t.dataset.d); });
+    if (t.dataset.k === 'on') return phUpdate(id, p => { p.enabled = p.enabled === false; }, 'Enregistré');
+    if (t.dataset.k === 'open') return go({ type: 'playlist', id });
+  });
+  $('#phList').addEventListener('change', e => {
+    const t = e.target.closest('[data-k]'), row = e.target.closest('[data-ph]'); if (!t || !row || !/Time|Date/.test(t.dataset.k)) return;
+    phUpdate(row.dataset.ph, (p, x) => { x[t.dataset.k] = t.value; });
+  });
+  $('#plHours').addEventListener('click', e => { if (e.target.closest('[data-go-hours]')) go({ type: 'plhours' }); });
+
   $('#plScreens').addEventListener('click', e => {
     const b = e.target.closest('[data-assign]'); if (!b) return;
     const sc = screenById(b.dataset.assign), p = curPl();
@@ -2279,7 +2338,7 @@ const Admin = (() => {
   function render() {
     if (!state || $('#app').hidden) return;
     renderSide();
-    ({ live: renderLive, screen: renderScreen, planning: renderPlanning, inbox: renderInbox, social: renderSocial, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
+    ({ live: renderLive, screen: renderScreen, planning: renderPlanning, plhours: renderPlHours, inbox: renderInbox, social: renderSocial, playlists: renderPlaylists, playlist: renderPlaylist, library: renderLibrary, effects: FX.render, watermark: fillWatermark, settings: Settings.render })[view.type]();
     renderTabs();
   }
   function refreshLive() {

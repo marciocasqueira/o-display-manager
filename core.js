@@ -407,7 +407,7 @@ function normalize(s) {
   library = library.map(l => ({ id: l.id, type: l.type, file: l.file, youtubeId: l.youtubeId, name: String(l.name || '').slice(0, 120), addedAt: l.addedAt,
     ...(l.base ? { base: l.base } : {}), ...(l.edits ? { edits: cleanEdits(l.edits) } : {}) }));
   const byId = new Map(library.map(x => [x.id, x]));
-  playlists = playlists.map(p => ({ id: p.id, name: String(p.name || 'Playlist').slice(0, 80), createdAt: p.createdAt,
+  playlists = playlists.map(p => ({ id: p.id, name: String(p.name || 'Playlist').slice(0, 80), createdAt: p.createdAt, enabled: p.enabled !== false, schedule: cleanSchedule(p.schedule || {}),
     items: (p.items || []).filter(i => byId.has(i.ref)).map(i => cleanEntry(i, i, byId.get(i.ref).type)) }));
   if (!playlists.length) playlists = [{ id: 'pl-1', name: 'Ma première playlist', items: [] }];
   if (!screens.length) screens = [{ id: 'ecran-1', name: 'Écran 1', playlistId: playlists[0].id }];
@@ -471,8 +471,10 @@ const resolveEntry = e => { const l = libItem(e.ref); return l ? { ...l, ...e, i
 const playlistById = id => state.playlists.find(p => p.id === id);
 const playlistOf = sc => (sc && playlistById(sc.playlistId)) || null;
 // Planification : le premier créneau actif l'emporte, sinon la playlist par défaut de l'écran
-function activeSlot(sc, now = new Date()) { return sc && (sc.slots || []).find(sl => ODSchedule.isActive({ enabled: true, schedule: sl }, now)) || null; }
-function activePlaylist(sc, now = new Date()) { const sl = activeSlot(sc, now); return (sl && playlistById(sl.playlistId)) || playlistOf(sc); }
+// Horaires de la playlist entière : en dehors, elle ne passe pas (créneau suivant, playlist par défaut, sinon écran d'attente)
+function playlistOn(p, now = new Date()) { return !!p && p.enabled !== false && ODSchedule.isActive({ enabled: true, schedule: p.schedule || {} }, now); }
+function activeSlot(sc, now = new Date()) { return sc && (sc.slots || []).find(sl => ODSchedule.isActive({ enabled: true, schedule: sl }, now) && playlistOn(playlistById(sl.playlistId), now)) || null; }
+function activePlaylist(sc, now = new Date()) { const sl = activeSlot(sc, now); if (sl) return playlistById(sl.playlistId); const d = playlistOf(sc); return playlistOn(d, now) ? d : null; }
 
 // ---------- Copie locale automatique ----------
 const Cache = {
