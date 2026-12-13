@@ -66,11 +66,26 @@ async function permitted(h, ask) {
   } catch {}
   return false;
 }
-async function libFile(name) { return (await lib.getFileHandle(name)).getFile(); }
-async function libExists(name) { try { await lib.getFileHandle(name); return true; } catch { return false; } }
+// ---------- Fichiers liés : ils restent dans leur dossier d'origine sur ce PC (aucune copie) ----------
+// Nom de la forme « lnk:<dossier>/<chemin> » ; les dossiers déclarés sont mémorisés sur ce PC (IndexedDB)
+const LINK = 'lnk:';
+const isLink = n => String(n || '').startsWith(LINK);
+const srcDirs = new Map();
+async function loadSrcDirs() { const l = (await kvGet('srcdirs')) || []; srcDirs.clear(); l.forEach(d => srcDirs.set(d.id, d)); return l; }
+async function saveSrcDirs(l) { await kvSet('srcdirs', l); await loadSrcDirs(); }
+function linkParts(name) { const r = name.slice(LINK.length), i = r.indexOf('/'); return { id: r.slice(0, i), path: r.slice(i + 1).split('/') }; }
+async function linkFile(name) {
+  const { id, path } = linkParts(name);
+  if (!srcDirs.has(id)) await loadSrcDirs();
+  const d = srcDirs.get(id); if (!d) throw new Error('Fichier lié à un autre PC');
+  let h = d.handle; for (const p of path.slice(0, -1)) h = await h.getDirectoryHandle(p);
+  return (await h.getFileHandle(path[path.length - 1])).getFile();
+}
+async function libFile(name) { if (isLink(name)) return linkFile(name); return (await lib.getFileHandle(name)).getFile(); }
+async function libExists(name) { try { if (isLink(name)) { await linkFile(name); return true; } await lib.getFileHandle(name); return true; } catch { return false; } }
 // Lecture : copie locale si elle est complète, sinon le fichier de la médiathèque.
 async function playFile(name) {
-  if (cache) {
+  if (cache && !isLink(name)) {
     try { const f = await (await cache.getFileHandle(name)).getFile(); const want = await sizeOf(name); if (!want || f.size === want) return f; } catch {}
   }
   return libFile(name);
@@ -327,12 +342,13 @@ async function writeConfig() {
 async function syncLibrary() {
   const files = await listLibraryFiles(), have = new Set(files);
   const known = new Set(state.library.filter(x => x.file).map(x => x.file));
+  // un fichier versionné (retouche) d'un fichier lié reste valide aussi
   const hidden = new Set(state.hiddenFiles || []);
   const stillHidden = [...hidden].filter(f => have.has(f));
   if (stillHidden.length !== hidden.size) state.hiddenFiles = stillHidden;
   let changed = false;
   const before = state.library.length;
-  state.library = state.library.filter(x => x.type === 'youtube' || have.has(x.file));
+  state.library = state.library.filter(x => x.type === 'youtube' || isLink(x.file) || have.has(x.file));
   if (state.library.length !== before) {
     changed = true;
     const ids = new Set(state.library.map(x => x.id));
@@ -360,7 +376,8 @@ const Cache = {
     const s = new Set();
     let scope = 'screens'; try { scope = localStorage.getItem('odm-cache-scope') || 'screens'; } catch {}
     const pls = scope === 'all' ? state.playlists : [...new Set(state.screens.flatMap(sc => [sc.playlistId, ...(sc.slots || []).map(sl => sl.playlistId)]))].map(playlistById).filter(Boolean);
-    pls.forEach(p => p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file) s.add(l.file); }));
+    // les fichiers liés sont déjà sur ce PC : pas de copie locale supplémentaire
+    pls.forEach(p => p.items.forEach(i => { const l = libItem(i.ref); if (l && l.file && !isLink(l.file)) s.add(l.file); }));
     (state.settings.overlays || []).forEach(o => { if (o.enabled && o.file) s.add(o.file); });
     const fi = state.settings.fallback.image; if (fi) s.add(fi);
     return s;

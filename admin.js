@@ -1158,7 +1158,7 @@ const Admin = (() => {
     $('#folderLine').textContent = 'Dossier : ' + lib.name;
     $('#library').innerHTML = list.length ? list.map(l => {
       const on = playlistsOfItem(l.id).map(p => p.name);
-      return `<button class="card" data-lib="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}</div>
+      return `<button class="card" data-lib="${esc(l.id)}"><div class="art" data-ref="${esc(l.id)}">${l.type === 'youtube' ? '<span class="badge">YouTube</span>' : ''}${l.edits ? '<span class="now" style="background:rgba(0,0,0,.5)">Retouché</span>' : ''}${isLink(l.file) ? '<span class="linkb" title="Fichier laissé dans son dossier sur ce PC (aucune copie)">Sur ce PC</span>' : ''}</div>
         <span class="t">${esc(l.name)}</span><span class="s">${on.length ? 'Dans : ' + esc(on.join(', ')) : 'Dans aucune playlist'}</span></button>`;
     }).join('') : `<div class="empty-note" style="grid-column:1/-1">${f === 'all' ? 'Ta bibliothèque est vide. Glisse des fichiers ci-dessus ou copie-les dans le dossier.' : 'Rien dans cette catégorie.'}</div>`;
     fillAll($('#library'));
@@ -1238,6 +1238,71 @@ const Admin = (() => {
     await syncLibrary(); render(); toast('Import terminé');
   }
   $('#file').onchange = e => { importFiles([...e.target.files]); e.target.value = ''; };
+  // ---- Import sans copie : les fichiers déjà sur ce PC restent où ils sont (seuls ceux du NAS / réseau sont copiés)
+  $('#importBtn').addEventListener('click', async e => {
+    if (!window.showOpenFilePicker || e.target.id === 'file') return;
+    e.preventDefault();
+    let hs; try { hs = await showOpenFilePicker({ multiple: true, id: 'odm-import', types: [{ description: 'Vidéos et photos', accept: { 'video/*': ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.ogv'], 'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'] } }] }); } catch { return; }
+    importHandles(hs);
+  });
+  async function whereIs(fh) {
+    for (const d of await loadSrcDirs()) { try { const p = await d.handle.resolve(fh); if (p && p.length) return { d, path: p.join('/') }; } catch {} }
+    return null;
+  }
+  async function addLinks(found) {
+    let n = 0;
+    for (const { d, path, name } of found) {
+      const id = LINK + d.id + '/' + path; if (!kindOf(name)) continue;
+      if (state.library.some(l => l.file === id)) continue;
+      state.library.push({ id, type: kindOf(name), file: id, name: name.replace(/\.[^.]+$/, ''), addedAt: new Date().toISOString() }); n++;
+    }
+    return n;
+  }
+  async function importHandles(hs) {
+    hs = hs.filter(h => h && h.kind === 'file');
+    const found = [], outside = [];
+    for (const h of hs) { if (!kindOf(h.name)) { toast('Format non pris en charge : ' + h.name); continue; } const w = await whereIs(h); w ? found.push({ ...w, name: h.name }) : outside.push(h); }
+    const n = await addLinks(found);
+    if (n) await save(n + ' fichier' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' sans copie (laissé' + (n > 1 ? 's' : '') + ' dans leur dossier)');
+    if (!outside.length) { if (!n && found.length) toast('Déjà dans la bibliothèque'); return; }
+    impPending = outside;
+    $('#impMsg').innerHTML = `<b>${outside.length} fichier${outside.length > 1 ? 's' : ''}</b> (${outside.slice(0, 3).map(h => esc(h.name)).join(', ')}${outside.length > 3 ? '…' : ''}) ${outside.length > 1 ? 'viennent' : 'vient'} d’un dossier que l’application ne connaît pas encore. Où ${outside.length > 1 ? 'sont-ils' : 'est-il'} ?`;
+    $('#impDlg').showModal();
+  }
+  let impPending = [];
+  $('#impLink').onclick = async () => {
+    const first = impPending[0]; let dir;
+    try { dir = await showDirectoryPicker({ id: 'odm-src', mode: 'read', startIn: first }); } catch { return; }
+    const list = await loadSrcDirs();
+    if (!list.some(x => x.name === dir.name && false)) list.push({ id: Math.random().toString(36).slice(2, 8), name: dir.name, handle: dir });
+    await saveSrcDirs(list);
+    const rest = impPending; impPending = []; $('#impDlg').close();
+    const found = [], still = [];
+    for (const h of rest) { const w = await whereIs(h); w ? found.push({ ...w, name: h.name }) : still.push(h); }
+    const n = await addLinks(found); await save(n + ' fichier' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' sans copie · dossier « ' + dir.name + ' » mémorisé');
+    if (still.length) { toast(still.length + ' fichier(s) ne sont pas dans « ' + dir.name + ' »'); importHandles(still); }
+  };
+  $('#impCopy').onclick = async () => { const hs = impPending; impPending = []; $('#impDlg').close(); const files = []; for (const h of hs) { try { files.push(await h.getFile()); } catch {} } importFiles(files); };
+  // Glisser-déposer : on récupère les « poignées » de fichiers pour pouvoir les laisser en place
+  document.addEventListener('drop', e => {
+    if (dragUid || !e.dataTransfer || $('#app').hidden || !e.dataTransfer.items || !e.dataTransfer.items[0] || !e.dataTransfer.items[0].getAsFileSystemHandle) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const ps = [...e.dataTransfer.items].filter(i => i.kind === 'file').map(i => i.getAsFileSystemHandle());
+    drop.classList.remove('over'); if (view.type !== 'library') go({ type: 'library' });
+    Promise.all(ps).then(importHandles);
+  }, true);
+  // Accès aux dossiers de ce PC : à redonner si le navigateur l'a oublié
+  async function srcPermBanner() {
+    const l = await loadSrcDirs(), need = [];
+    for (const d of l) { try { if ((await d.handle.queryPermission({ mode: 'read' })) !== 'granted') need.push(d); } catch {} }
+    if (!need.length || !state.library.some(x => isLink(x.file))) return;
+    copyBox(`<b>Accès aux fichiers laissés sur ce PC</b><span class="cb-s">Le navigateur demande à nouveau l’autorisation de lire ${need.map(d => '« ' + esc(d.name) + ' »').join(', ')}.</span><button class="btn primary" id="srcGrant" style="align-self:flex-start">Autoriser</button>`, '');
+  }
+  document.addEventListener('click', async e => {
+    if (e.target.id !== 'srcGrant') return;
+    for (const d of await loadSrcDirs()) { try { await d.handle.requestPermission({ mode: 'read' }); } catch {} }
+    const cb = $('#copyBox'); cb.hidden = true; try { cb.hidePopover(); } catch {} render();
+  });
   const drop = $('#drop');
   const isFileDrag = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { if (dragUid || !isFileDrag(e)) return; e.preventDefault(); drop.classList.add('over'); }));
@@ -1703,15 +1768,28 @@ const Admin = (() => {
         ${line('Dossier de la bibliothèque', esc(lib.name) + ' · vidéos, photos, playlists et réglages', '<button class="btn" id="changeFolder">Changer…</button>')}
         ${line('Actualiser', 'Après avoir copié des fichiers directement dans le dossier', '<button class="btn" id="rescan">Actualiser</button>')}
       </div>
+      ${h2('Dossiers de ce PC (fichiers laissés en place)')}
+      <div class="note">Les fichiers importés depuis ces dossiers ne sont <b>pas copiés</b> : ils restent où ils sont. Les fichiers venant du NAS ou d’un lecteur réseau, eux, sont copiés dans la bibliothèque. Attention : un fichier laissé sur ce PC n’est disponible que sur ce PC.</div>
+      <div class="group" id="srcList"><div class="line"><div class="lbl">Chargement…</div></div></div>
+      <div><button class="btn" id="srcAdd">＋ Déclarer un dossier de ce PC</button></div>
       ${h2('Copie locale sur ce PC')}<div class="group">
         ${line('Copie locale des médias des playlists', '<span id="cacheStatus"></span>', '<button class="btn" id="goCache">Régler dans Playlists ›</button>')}
       </div>
       ${h2('Fichiers retirés de la bibliothèque')}
       <div class="note">L’application n’efface <b>jamais</b> tes fichiers : « Retirer » les masque seulement. Ils restent dans le dossier de la bibliothèque, et tu peux les réafficher ici.</div>
       <div class="group">${(state.hiddenFiles || []).length ? state.hiddenFiles.map(f => line(esc(f), '', `<button class="btn" data-unhide="${esc(f)}">Réafficher</button>`)).join('') : line('Aucun fichier retiré', '', '')}</div>`;
-      showCache(Cache.status);
+      showCache(Cache.status); srcListPaint();
     }
-    // --- Affichage
+    async function srcListPaint() {
+      const l = await loadSrcDirs(), el = $('#srcList'); if (!el) return;
+      const rows = [];
+      for (const d of l) {
+        let st = 'prompt'; try { st = await d.handle.queryPermission({ mode: 'read' }); } catch {}
+        const n = state.library.filter(x => isLink(x.file) && linkParts(x.file).id === d.id).length;
+        rows.push(line(esc(d.name), `${n} fichier${n > 1 ? 's' : ''} · ${st === 'granted' ? 'accès autorisé' : 'accès à autoriser'}`, `${st !== 'granted' ? `<button class="btn" data-src-ok="${esc(d.id)}">Autoriser</button>` : ''}<button class="btn danger" data-src-del="${esc(d.id)}">Oublier</button>`));
+      }
+      el.innerHTML = rows.join('') || line('Aucun dossier déclaré', 'Ils s’ajoutent tout seuls quand tu importes un fichier de ce PC', '');
+    }
     function palCard(p, on, which) {
       const v = p.vars;
       return `<button class="pal ${on ? 'on' : ''}" data-pal="${which}:${p.id}" title="${esc(p.name)}"><span class="sw"><i style="background:${v['--side']}"></i><b style="background:${v['--bg']}"><u style="background:${p.accent};width:60%"></u><u style="background:${v['--sel']};width:85%"></u><u style="background:${v['--fill']};width:70%"></u></b></span>${esc(p.name)}</button>`;
@@ -1886,6 +1964,14 @@ const Admin = (() => {
       if (t.id === 'genIcons') return genIcons(false);
       if (t.id === 'pubIcons') { GH.setConf({ repo: $('#ghRepo').value.trim(), token: $('#ghToken').value.trim() }); return genIcons(true); }
       const pal = t.dataset.pal; if (pal) { const [w, id] = pal.split(':'); lsSet(w === 'light' ? 'odm-pal-light' : 'odm-pal-dark', id); if ((lsGet('odm-theme') || 'auto') !== (w === 'light' ? 'light' : 'dark')) { const dark = w === 'dark'; if (Appearance.apply().dark !== dark) toast('Palette enregistrée · elle s’appliquera en thème ' + (dark ? 'sombre' : 'clair')); } Appearance.apply(); brandKey = null; return Admin_render(); }
+      if (t.dataset.srcOk) { const d = (await loadSrcDirs()).find(x => x.id === t.dataset.srcOk); if (d) { try { await d.handle.requestPermission({ mode: 'read' }); } catch {} } return render(); }
+      if (t.dataset.srcDel) {
+        const l = await loadSrcDirs(), d = l.find(x => x.id === t.dataset.srcDel); if (!d) return;
+        const n = state.library.filter(x => isLink(x.file) && linkParts(x.file).id === d.id).length;
+        if (!confirm(`Oublier le dossier « ${d.name} » ?` + (n ? ` Ses ${n} fichier(s) ne seront plus lisibles par l’application (ils restent sur ton PC).` : ''))) return;
+        await saveSrcDirs(l.filter(x => x !== d)); return render();
+      }
+      if (t.id === 'srcAdd') { let dir; try { dir = await showDirectoryPicker({ id: 'odm-src', mode: 'read' }); } catch { return; } const l = await loadSrcDirs(); l.push({ id: Math.random().toString(36).slice(2, 8), name: dir.name, handle: dir }); await saveSrcDirs(l); toast('Dossier « ' + dir.name + ' » déclaré'); return render(); }
       switch (t.id) {
         case 'goCache': return go({ type: 'playlists' });
         case 'changeFolder': return pick();
@@ -2066,6 +2152,7 @@ const Admin = (() => {
     // Retour au logo rectangulaire si la version 8.0 l'avait remplacé par le médaillon
     if (!lsGet('odm-brand-3')) { lsSet('odm-brand-3', '1'); if (state.settings.branding.logoLarge === 'builtin:medaillon' && lsGet('odm-brand-2')) { state.settings.branding.logoLarge = 'builtin:horizontal'; await writeConfig(); } }
     await loadDisplays(false);
+    setTimeout(srcPermBanner, 1500);
     go({ type: 'live' }, true); navPos = navMax = 0; history.replaceState({ odm: { type: 'live' }, pos: 0 }, ''); paintNav();
     bus.postMessage({ type: 'state', state });
     Cache.run();
