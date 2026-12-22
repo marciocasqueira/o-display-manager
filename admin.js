@@ -502,47 +502,55 @@ const Admin = (() => {
     const p = Math.round((cur - prev) / prev * 100); if (!p) return ' <span class="dl0">= </span>';
     return p > 0 ? ` <span class="dlup">▲ ${p} %</span>` : ` <span class="dldn">▼ ${-p} %</span>`;
   }
+  // Tableau de bord des dépenses IA : 4 tuiles cliquables, détail par fournisseur, jour par jour et par usage
+  let costSel = 2;
+  const PROV = [['anthropic', 'Claude', 'an'], ['openai', 'OpenAI', 'oa'], ['google', 'Google', 'go']];
+  const plain = x => money(x).replace(/<[^>]+>/g, '');
   function costsHtml() {
-    const U = state.aiUsage || [], now = new Date(), day = n => { const d = new Date(now); d.setDate(d.getDate() + n); return dkey(d); };
+    const U = state.aiUsage || [], now = new Date(), pad = n => String(n).padStart(2, '0');
+    const day = n => { const d = new Date(now); d.setDate(d.getDate() + n); return dkey(d); };
     const sum = (p, a, b) => U.filter(x => (!p || x.p === p) && x.d >= a && x.d <= b).reduce((t, x) => t + x.c, 0);
-    const wd = (now.getDay() + 6) % 7, today = day(0), yest = day(-1);
-    const wStart = day(-wd), pwStart = day(-wd - 7), pwEnd = day(-wd - 1);
-    const y = now.getFullYear(), m = now.getMonth(), pad = n => String(n).padStart(2, '0');
-    const mStart = `${y}-${pad(m + 1)}-01`, pm = new Date(y, m - 1, 1), pmStart = dkey(pm), pmEnd = dkey(new Date(y, m, 0));
-    const yStart = `${y}-01-01`, pyStart = `${y - 1}-01-01`, pyEnd = `${y - 1}-12-31`;
-    const monthName = now.toLocaleDateString('fr-FR', { month: 'long' });
+    const wd = (now.getDay() + 6) % 7, today = day(0);
+    const y = now.getFullYear(), m = now.getMonth(), monthName = now.toLocaleDateString('fr-FR', { month: 'long' });
     const P = [
-      ['Aujourd’hui', today, today, 'hier', yest, yest],
-      ['Cette semaine', wStart, today, 'semaine dernière', pwStart, pwEnd],
-      [`Ce mois-ci (${monthName})`, mStart, today, 'mois dernier', pmStart, pmEnd],
-      [`Cette année (${y})`, yStart, today, String(y - 1), pyStart, pyEnd]
+      { t: 'aujourd’hui', d: 'aujourd’hui', a: today, b: today, pl: 'hier', pa: day(-1), pb: day(-1) },
+      { t: 'cette semaine', d: 'cette semaine', a: day(-wd), b: day(6 - wd), pl: 'semaine dernière', pa: day(-wd - 7), pb: day(-wd - 1) },
+      { t: `ce mois-ci (${monthName})`, d: `ce mois-ci (${monthName})`, a: `${y}-${pad(m + 1)}-01`, b: dkey(new Date(y, m + 1, 0)), pl: 'mois dernier', pa: dkey(new Date(y, m - 1, 1)), pb: dkey(new Date(y, m, 0)) },
+      { t: `cette année (${y})`, d: `cette année (${y})`, a: `${y}-01-01`, b: `${y}-12-31`, pl: String(y - 1), pa: `${y - 1}-01-01`, pb: `${y - 1}-12-31` }
     ];
-    const kpi = (r, i) => { const cur = sum(null, r[1], r[2]), prev = sum(null, r[4], r[5]); return `<div class="kpi ${i === 0 ? 'hl' : ''}"><b>${money(cur)}</b><span>${r[0].toLowerCase()}</span><i>${r[3]} : <b>${money(prev)}</b>${delta(cur, prev)}</i></div>`; };
-    const cell = (p, r) => { const cur = sum(p, r[1], r[2]), prev = sum(p, r[4], r[5]); return `<td><b>${money(cur)}</b><small class="cmp">${r[3]} : ${money(prev)}${delta(cur, prev)}</small></td>`; };
-    // 30 derniers jours (barres empilées Claude + OpenAI)
-    const days = [...Array(30)].map((_, i) => day(i - 29)), vals = days.map(d => [sum('anthropic', d, d), sum('openai', d, d), sum('google', d, d)]), max = Math.max(0.0001, ...vals.map(v => v[0] + v[1] + v[2]));
-    const bars = days.map((d, i) => { const [a, o, g] = vals[i], lbl = new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-      return `<div class="bar" title="${lbl} · Claude ${money(a).replace(/<[^>]+>/g, '')} · OpenAI ${money(o).replace(/<[^>]+>/g, '')} · Google ${money(g).replace(/<[^>]+>/g, '')}"><i style="height:${(g / max * 100).toFixed(1)}%;background:var(--c-go)"></i><i style="height:${(o / max * 100).toFixed(1)}%;background:var(--c-oa)"></i><i style="height:${(a / max * 100).toFixed(1)}%;background:var(--c-an)"></i></div>`; }).join('');
-    // Ce mois-ci, par usage
-    const by = {}; U.filter(x => x.d >= mStart).forEach(x => { const k = x.u + '|' + x.p; by[k] = by[k] || { u: x.u, p: x.p, n: 0, c: 0 }; by[k].n += x.n; by[k].c += x.c; });
-    const rows = Object.values(by).sort((a, b) => b.c - a.c), top = Math.max(0.0001, ...rows.map(r => r.c));
-    const NAME = { anthropic: 'Claude', openai: 'OpenAI', google: 'Google' };
-    return `<div id="aiCosts" class="costs">
-      <h2 style="font-size:17px;margin-top:14px">Dépenses IA · Claude, OpenAI et Google</h2>
-      <div class="kpis">${P.map(kpi).join('')}</div>
-      <h3>Détail par fournisseur</h3>
-      <div class="ctab"><table><thead><tr><th>Période</th><th>Claude (Anthropic)</th><th>OpenAI</th><th>Google</th><th>Total</th></tr></thead>
-        <tbody>${P.map(r => `<tr><th>${r[0]}</th>${cell('anthropic', r)}${cell('openai', r)}${cell('google', r)}${cell(null, r).replace('<td>', '<td class="tot">')}</tr>`).join('')}</tbody></table></div>
-      <h3>30 derniers jours</h3>
-      <div class="bars">${bars}</div>
-      <div class="legend"><span><i style="background:var(--c-an)"></i>Claude</span><span><i style="background:var(--c-oa)"></i>OpenAI</span><span><i style="background:var(--c-go)"></i>Google</span></div>
-      <h3>Ce mois-ci, par usage</h3>
-      ${rows.length ? `<div class="ctab"><table><thead><tr><th>Usage</th><th>Fournisseur</th><th>Appels</th><th>Coût</th><th style="width:34%"></th></tr></thead><tbody>
-        ${rows.map(r => `<tr><td>${esc(r.u)}</td><td>${NAME[r.p]}</td><td>${r.n}</td><td>${money(r.c)}</td><td><span class="ubar" style="width:${Math.max(2, r.c / top * 100).toFixed(1)}%;background:var(--c-${({ anthropic: 'an', openai: 'oa', google: 'go' })[r.p]})"></span></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty-note" style="padding:20px">Aucune dépense ce mois-ci.</div>'}
-      <div class="subt" style="margin:0">Estimation calculée à partir des jetons renvoyés par chaque service, au tarif public : Claude Sonnet 2 $ / 10 $ par million de jetons (entrée / sortie) ; GPT Image 5 $ texte et 8 $ image en entrée, 30 $ image en sortie ; vidéo Google de 0,03 $ (360p) à 0,30 $ (4K) par seconde. Seuls les appels faits depuis O Display Manager, à partir de la version 7.0.2, sont comptés. La facture réelle fait foi : <a class="link" href="https://platform.claude.com/usage" target="_blank" rel="noopener">console Anthropic</a> · <a class="link" href="https://platform.openai.com/usage" target="_blank" rel="noopener">console OpenAI</a>.</div>
+    const S = P[costSel] || P[2];
+    const evo = (cur, prev) => { if (!prev) return '<span class="cm0">—</span>'; const p = Math.round((cur - prev) / prev * 100); return !p ? '<span class="cm0">=</span>' : p > 0 ? `<span class="cmup">▲ ${p} %</span>` : `<span class="cmdn">▼ ${-p} %</span>`; };
+    const tile = (r, i) => { const cur = sum(null, r.a, r.b), prev = sum(null, r.pa, r.pb); return `<button class="cmtile ${i === costSel ? 'on' : ''}" data-ctile="${i}" aria-pressed="${i === costSel}"><b>${money(cur)}</b><span>${r.t}</span><i>${r.pl} : <b>${money(prev)}</b> ${prev ? evo(cur, prev) : ''}</i></button>`; };
+    // Barres : jours de la semaine (aujourd'hui, semaine), jours du mois, mois de l'année
+    let cols = [], chartT = '';
+    if (costSel <= 1) { chartT = 'cette semaine, jour par jour'; cols = [...Array(7)].map((_, i) => { const k = day(i - wd); return { k, a: k, b: k, l: new Date(k + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '') + ' ' + +k.slice(8), cur: k === today, fut: k > today }; }); }
+    else if (costSel === 2) { chartT = 'ce mois-ci, jour par jour'; const n = new Date(y, m + 1, 0).getDate(); cols = [...Array(n)].map((_, i) => { const k = `${y}-${pad(m + 1)}-${pad(i + 1)}`; return { k, a: k, b: k, l: String(i + 1), cur: k === today, fut: k > today }; }); }
+    else { chartT = 'cette année, mois par mois'; cols = [...Array(12)].map((_, i) => { const a = `${y}-${pad(i + 1)}-01`, b = dkey(new Date(y, i + 1, 0)); return { k: a, a, b, l: new Date(y, i, 1).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', ''), cur: i === m, fut: i > m }; }); }
+    cols.forEach(c => { c.v = PROV.map(([p]) => sum(p, c.a, c.b)); c.t = c.v.reduce((a, b) => a + b, 0); });
+    const max = Math.max(0.0001, ...cols.map(c => c.t));
+    const bars = cols.map(c => `<div class="cmcol ${c.cur ? 'cur' : ''}" title="${c.l} · ${PROV.map(([, n], i) => n + ' ' + plain(c.v[i])).join(' · ')} · total ${plain(c.t)}"><div class="cmstk">${c.t ? PROV.map(([, , k], i) => c.v[i] ? `<i style="height:${(c.v[i] / max * 100).toFixed(2)}%;background:var(--c-${k})"></i>` : '').join('') : '<i class="cmbase"></i>'}</div><span>${c.l}</span></div>`).join('');
+    // Par usage, une colonne par fournisseur
+    const usage = PROV.map(([p, n]) => {
+      const by = {}; U.filter(x => x.p === p && x.d >= S.a && x.d <= S.b).forEach(x => { by[x.u] = by[x.u] || { u: x.u, n: 0, c: 0 }; by[x.u].n += x.n; by[x.u].c += x.c; });
+      const rows = Object.values(by).sort((a, b) => b.c - a.c), top = Math.max(0.0001, ...rows.map(r => r.c)), k = PROV.find(x => x[0] === p)[2];
+      return `<div class="cmuse"><table><thead><tr><th>${n}</th><th>Appels</th><th>Coût</th><th></th></tr></thead><tbody>${rows.length ? rows.map(r => `<tr><td>${esc(r.u)}</td><td>${r.n}</td><td>${money(r.c)}</td><td><span class="cmub" style="width:${Math.max(4, r.c / top * 100).toFixed(1)}%;background:var(--c-${k})"></span></td></tr>`).join('') : `<tr><td colspan="4" class="cmnone">Aucune dépense sur cette période.</td></tr>`}</tbody></table></div>`;
+    }).join('');
+    const tot = sum(null, S.a, S.b), ptot = sum(null, S.pa, S.pb);
+    return `<div id="aiCosts" class="cm">
+      <div class="cmhead"><h2>Dépenses IA — Claude + OpenAI + Google</h2><div class="subt">Clique sur une tuile pour afficher le détail de cette période.</div></div>
+      <div class="cmtiles">${P.map(tile).join('')}</div>
+      <h3>Détail — ${S.d}, comparé ${({ hier: 'à hier', 'semaine dernière': 'à la semaine dernière', 'mois dernier': 'au mois dernier' })[S.pl] || 'à ' + S.pl}</h3>
+      <table class="cmdet"><thead><tr><th>Fournisseur</th><th>${S.d.charAt(0).toUpperCase() + S.d.slice(1)}</th><th>${S.pl.charAt(0).toUpperCase() + S.pl.slice(1)}</th><th>Évolution</th></tr></thead><tbody>
+        ${PROV.map(([p, n, k]) => { const c = sum(p, S.a, S.b), pr = sum(p, S.pa, S.pb); return `<tr><td><i class="cmdot" style="background:var(--c-${k})"></i>${n}</td><td><b>${money(c)}</b></td><td>${money(pr)}</td><td>${evo(c, pr)}</td></tr>`; }).join('')}
+        <tr class="cmtot"><td>Total O Display Manager</td><td><b>${money(tot)}</b></td><td>${money(ptot)}</td><td>${evo(tot, ptot)}</td></tr></tbody></table>
+      <div class="cmrow"><h3>${chartT.charAt(0).toUpperCase() + chartT.slice(1)}</h3><div class="cmleg">${PROV.map(([, n, k]) => `<span><i style="background:var(--c-${k})"></i>${n}</span>`).join('')}</div></div>
+      <div class="cmbars" style="--n:${cols.length}">${bars}</div>
+      <h3>Répartition par usage — ${S.d}</h3>
+      <div class="cmuses">${usage}</div>
+      <div class="subt" style="margin:14px 0 0;font-size:12px">Estimation calculée à partir des jetons renvoyés par chaque service, au tarif public : Claude Sonnet 2 $ / 10 $ par million de jetons (entrée / sortie) ; GPT Image 5 $ texte et 8 $ image en entrée, 30 $ image en sortie ; vidéo Google de 0,03 $ (360p) à 0,30 $ (4K) par seconde. Seuls les appels faits depuis O Display Manager sont comptés. La facture réelle fait foi : <a class="link" href="https://platform.claude.com/usage" target="_blank" rel="noopener">console Anthropic</a> · <a class="link" href="https://platform.openai.com/usage" target="_blank" rel="noopener">console OpenAI</a> · <a class="link" href="https://aistudio.google.com/usage" target="_blank" rel="noopener">Google AI Studio</a>.</div>
     </div>`;
   }
+  document.addEventListener('click', e => { const t = e.target.closest('#aiCosts [data-ctile]'); if (!t) return; costSel = +t.dataset.ctile; const box = $('#aiCosts'); if (box) box.outerHTML = costsHtml(); });
 
   // ---------- Navigation ----------
   // Rubriques du menu (un clic = une page) et onglets à l'intérieur des pages

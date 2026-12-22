@@ -61,6 +61,7 @@ const EVENTS = [
   ['R', 'Playlists : glisser-déposer avec poignée, les autres lignes s’écartent en direct'],
   ['F', 'Transitions par média (fondu, fondu au noir, glissements, zoom, flou, coupe)'], ['F', 'Effets et transitions réglables dans le planning des médias'],
   ['F', 'Planification : horaires des playlists entières (hors horaires → écran d’attente)'], ['R', 'Écran d’attente déplacé dans Planification'], ['R', 'Planning des médias : lignes plus compactes'], ['F', 'Écran : bouton Arrêter / Reprendre la diffusion'], ['F', 'Habillage : onglets Filigranes / QR codes'], ['R', 'Menu : sous-rubriques repliées, dépliées seulement dans la rubrique ouverte'], ['F', 'Filigranes par média : logo et QR, QR seulement, logo seulement ou aucun'], ['R', 'Filigranes par média : cases à cocher Logo et QR codes'], ['R', 'Démarrage : plus de page blanche après une mise à jour (rechargement automatique)'], ['R', 'Arrêt de diffusion : bouton « Reprendre » lisible, aperçu de l’écran d’attente, bouton Fermer la fenêtre de diffusion'],
+  ['F', 'Dépenses IA : tuiles cliquables, détail par fournisseur, jour par jour et par usage'],
 ];
 const HISTORY = (() => {
   const v = [0, 0, 0, 0], idx = { C: 0, S: 1, F: 2, R: 3 };
